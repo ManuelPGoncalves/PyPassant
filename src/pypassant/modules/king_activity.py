@@ -22,10 +22,8 @@ def _pawn_targets(view, us):
     targets = []
     for color in (us, not us):
         for square in view.pieces(chess.PAWN, color):
-            if not is_passed_pawn(view, square, color):
-                continue
-            rank = chess.square_rank(square) - step
-            if 0 <= rank <= 7:
+            if is_passed_pawn(view, square, color):
+                rank = chess.square_rank(square) - step  # always on the board in a legal position
                 targets.append(chess.square(chess.square_file(square), rank))
     return targets
 
@@ -38,14 +36,12 @@ def propose(view):
     if king is None:
         return
     targets = _pawn_targets(view, us)
-    priority, goal = PAWN_PRIORITY, "the passed pawns"
-    if not targets:
-        queens = len(view.pieces(chess.QUEEN, chess.WHITE))
-        queens += len(view.pieces(chess.QUEEN, chess.BLACK))
-        if queens:
-            return  # a king walk with queens on the board only invites checks
-        targets = list(CENTER)
-        priority, goal = CENTER_PRIORITY, "the center"
+    if targets:
+        priority, goal = PAWN_PRIORITY, "the passed pawns"
+    elif view.pieces(chess.QUEEN, chess.WHITE) or view.pieces(chess.QUEEN, chess.BLACK):
+        return  # a king walk with queens on the board only invites checks
+    else:
+        targets, priority, goal = list(CENTER), CENTER_PRIORITY, "the center"
 
     def distance(square):
         return min(chess.square_distance(square, t) for t in targets)
