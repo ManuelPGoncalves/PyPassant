@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: install test lint bench puzzles ifs fetch-puzzles
+.PHONY: install test lint bench puzzles ifs fetch-puzzles plots
 
 install:
 	python3 -m venv .venv
@@ -19,6 +19,9 @@ bench:
 
 puzzles:
 	$(PY) bench/puzzles/run_puzzles.py
+
+plots:  # README charts from the swarm's history (needs .[plots])
+	$(PY) bench/plot.py
 
 ifs:
 	$(PY) bench/ifcount.py
