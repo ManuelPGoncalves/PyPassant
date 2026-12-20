@@ -18,6 +18,7 @@ KEEP = ["PuzzleId", "FEN", "Moves", "Rating", "Themes"]
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("-n", type=int, default=5000)
+    p.add_argument("--skip", type=int, default=0, help="skip this many puzzles first")
     p.add_argument("--out", default=str(Path(__file__).with_name("lichess_sample.csv")))
     args = p.parse_args()
     proc = subprocess.Popen(
@@ -30,12 +31,16 @@ def main() -> None:
     with open(args.out, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=KEEP)
         writer.writeheader()
+        written = 0
         for i, row in enumerate(reader):
-            if i >= args.n:
+            if i < args.skip:
+                continue
+            if written >= args.n:
                 break
             writer.writerow({k: row[k] for k in KEEP})
+            written += 1
     proc.kill()
-    print(f"wrote {min(i, args.n)} puzzles to {args.out}")
+    print(f"wrote {written} puzzles to {args.out}")
 
 
 if __name__ == "__main__":

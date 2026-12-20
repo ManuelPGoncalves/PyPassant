@@ -105,6 +105,11 @@ def explain(fen: str, top: int = 12) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "play":
+        from pypassant.play import main as play_main
+
+        play_main(argv[1:])
+        return
     if argv and argv[0] == "explain":
         if len(argv) < 2:
             sys.exit('usage: pypassant explain "<FEN>"')

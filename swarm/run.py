@@ -1,0 +1,523 @@
+"""The swarm controller: `python -m swarm run | status | stop`.
+
+The swarm stops at the first of:
+  * the time budget (--hours, default 8),
+  * a plateau: --plateau rejections in a row (default 25) with nothing merged,
+  * the session budget (--max-sessions, default 400, all agents together),
+  * `python -m swarm stop` (or the file <home>/state/STOP), or Ctrl-C.
+Hitting the Claude usage limit pauses every agent (10, 20, 40, then 60 min)
+instead of stopping; a pause that would outlast the time budget stops the run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import logging
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+
+from swarm.agent import AgentWorker
+from swarm.config import INTEGRATION, PYTHON, TEAM, Settings, find_claude
+from swarm.gitops import branch_exists, git, rev
+from swarm.judge import Judge, Submission
+
+log = logging.getLogger("swarm")
+
+HISTORY_COLUMNS = [
+    "gen",
+    "time",
+    "commit",
+    "agent",
+    "lane",
+    "summary",
+    "ifs",
+    "lines",
+    "rule_modules",
+    "sprt_elo",
+    "sprt_lo",
+    "sprt_hi",
+    "puzzle_accuracy",
+    "mate_in_2",
+    "forks",
+    "elo_vs_seed",
+    "elo_vs_seed_lo",
+    "elo_vs_seed_hi",
+]
+
+
+def fmt_elo(v: dict) -> str:
+    elo, ci = v.get("elo"), v.get("elo_95") or [None, None]
+    if elo is None:
+        return "n/a"
+    lo = "-inf" if ci[0] is None else f"{ci[0]:+.0f}"
+    hi = "+inf" if ci[1] is None else f"{ci[1]:+.0f}"
+    return f"{elo:+.1f} [{lo}, {hi}]"
+
+
+class Swarm:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.state = settings.state
+        self.stop_event = threading.Event()
+        self.lock = threading.Lock()
+        self.started = time.time()
+        self.deadline = self.started + settings.hours * 3600
+        self.paused_until = 0.0
+        self.pause_minutes = 10
+        self.sessions = 0
+        self.next_id = 1
+        self.generation = 0
+        self.merged = 0
+        self.rejected = 0
+        self.rejected_in_a_row = 0
+        self.cost_usd = 0.0
+        self.stop_reason = ""
+        self.ledger: list[dict] = []
+        self.agents: list[AgentWorker] = []
+        self.judge: Judge | None = None
+
+    # -- setup -------------------------------------------------------------------------
+
+    def setup(self) -> None:
+        s = self.settings
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "STOP").unlink(missing_ok=True)
+        if not PYTHON.exists():
+            raise SystemExit(f"{PYTHON} missing: run `make install` first")
+        if not s.fake and not s.claude_bin:
+            s.claude_bin = find_claude()
+        if not branch_exists(INTEGRATION):
+            git("branch", INTEGRATION, "main")
+            log.info("created %s from main", INTEGRATION)
+        seed_file = self.state / "seed.txt"
+        if not seed_file.exists():
+            seed_file.write_text(rev(INTEGRATION) + "\n")
+        seed = seed_file.read_text().strip()
+        git("worktree", "prune")
+        for name, ref in (("judge", INTEGRATION), ("base", INTEGRATION), ("seed", seed)):
+            path = s.worktrees / name
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                git("worktree", "add", "--detach", str(path), ref)
+        self.load_ledger()
+        self.judge = Judge(self)
+        team = (
+            TEAM[: s.agents]
+            if s.agents <= len(TEAM)
+            else [
+                (f"{name}-{i}", lane)
+                for i in range(s.agents // len(TEAM) + 1)
+                for name, lane in TEAM
+            ][: s.agents]
+        )
+        for name, lane in team:
+            agent = AgentWorker(self, name, lane)
+            agent.setup()
+            self.agents.append(agent)
+        if not (self.state / "history.csv").exists():
+            log.info("benchmarking the seed rulebook (generation 0)")
+            bench = self.judge.hidden_benchmark(s.worktrees / "seed")
+            self.append_history(0, seed, "seed", "", "seed rulebook", {}, bench)
+
+    def load_ledger(self) -> None:
+        path = self.state / "ledger.jsonl"
+        if path.exists():
+            self.ledger = [json.loads(line) for line in path.read_text().splitlines() if line]
+        for entry in self.ledger:
+            self.next_id = max(self.next_id, entry["id"] + 1)
+            if entry["accepted"]:
+                self.merged += 1
+            else:
+                self.rejected += 1
+        self.generation = self.merged
+        if self.ledger:
+            log.info("resuming: %s merged, %s rejected", self.merged, self.rejected)
+
+    # -- called by agents and the judge ---------------------------------------------------
+
+    def claim_session(self) -> bool:
+        with self.lock:
+            if self.sessions >= self.settings.max_sessions:
+                return False
+            self.sessions += 1
+            return True
+
+    def record_session(self, agent: str, record: dict) -> None:
+        with self.lock:
+            self.cost_usd += record.get("cost_usd") or 0.0
+        if record.get("denied"):
+            log.warning("%s was denied tools: %s", agent, record["denied"])
+        log.info(
+            "%s session %s: %ss, %s turns, %s",
+            agent,
+            record["session"],
+            record["seconds"],
+            record["turns"],
+            "error " + str(record["subtype"])
+            if record["is_error"]
+            else record["result"][:100].replace("\n", " "),
+        )
+
+    def hit_usage_limit(self, agent: str, text: str) -> None:
+        with self.lock:
+            if self.paused_until > time.time():
+                return
+            self.paused_until = time.time() + self.pause_minutes * 60
+            log.warning(
+                "usage limit hit (%s: %s); pausing all agents %s min",
+                agent,
+                text,
+                self.pause_minutes,
+            )
+            self.pause_minutes = min(self.pause_minutes * 2, 60)
+        if self.paused_until > self.deadline:
+            self.stop("usage limit would outlast the time budget")
+
+    def submit(self, agent: AgentWorker, summary: str, commit: str, base: str) -> Submission:
+        with self.lock:
+            sub = Submission(
+                self.next_id, agent.agent, agent.lane, summary, commit, base, agent.session
+            )
+            self.next_id += 1
+        log.info("#%s submitted by %s: %s", sub.id, agent.agent, summary)
+        self.judge.queue.put(sub)
+        return sub
+
+    def record_verdict(self, sub: Submission, verdict: dict) -> None:
+        entry = {
+            "id": sub.id,
+            "agent": sub.agent,
+            "lane": sub.lane,
+            "summary": sub.summary,
+            "commit": sub.commit,
+            "session": sub.session,
+            "submitted_at": sub.submitted_at,
+            "decided_at": time.time(),
+            **{k: v for k, v in verdict.items() if k not in ("losses", "details")},
+        }
+        with self.lock:
+            self.ledger.append(entry)
+            with open(self.state / "ledger.jsonl", "a") as f:
+                f.write(json.dumps(entry) + "\n")
+            if verdict["accepted"]:
+                self.merged += 1
+                self.generation += 1
+                self.rejected_in_a_row = 0
+                self.pause_minutes = max(10, self.pause_minutes)
+            else:
+                self.rejected += 1
+                self.rejected_in_a_row += 1
+        word = "MERGED" if verdict["accepted"] else f"rejected at {verdict['gate']}"
+        log.info(
+            "#%s %s (%s): %s %s",
+            sub.id,
+            word,
+            sub.agent,
+            verdict["reason"],
+            fmt_elo(verdict) if "elo" in verdict else "",
+        )
+        agent = next(a for a in self.agents if a.agent == sub.agent)
+        agent.deliver(self.inbox_text(sub, verdict))
+
+    def record_generation(self, sub: Submission, verdict: dict, bench: dict) -> None:
+        self.append_history(
+            self.generation, verdict["merged"], sub.agent, sub.lane, sub.summary, verdict, bench
+        )
+        vs = bench.get("vs_seed") or {}
+        log.info(
+            "generation %s: %s ifs, puzzles %s%%, vs seed %s",
+            self.generation,
+            bench["ifs"],
+            (bench.get("puzzles") or {}).get("accuracy"),
+            fmt_elo(vs),
+        )
+
+    def append_history(self, gen, commit, agent, lane, summary, verdict, bench) -> None:
+        path = self.state / "history.csv"
+        themes = (bench.get("puzzles") or {}).get("by_theme", {})
+        vs = bench.get("vs_seed") or {"elo": 0.0, "elo_95": [0.0, 0.0]}
+        ci = verdict.get("elo_95") or [None, None]
+        row = {
+            "gen": gen,
+            "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "commit": commit[:10],
+            "agent": agent,
+            "lane": lane,
+            "summary": summary,
+            "ifs": bench["ifs"],
+            "lines": bench["lines"],
+            "rule_modules": bench["rule_modules"],
+            "sprt_elo": verdict.get("elo"),
+            "sprt_lo": ci[0],
+            "sprt_hi": ci[1],
+            "puzzle_accuracy": (bench.get("puzzles") or {}).get("accuracy"),
+            "mate_in_2": themes.get("mateIn2", {}).get("accuracy"),
+            "forks": themes.get("fork", {}).get("accuracy"),
+            "elo_vs_seed": vs.get("elo"),
+            "elo_vs_seed_lo": (vs.get("elo_95") or [None])[0],
+            "elo_vs_seed_hi": (vs.get("elo_95") or [None, None])[1],
+        }
+        new = not path.exists()
+        with open(path, "a", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=HISTORY_COLUMNS)
+            if new:
+                writer.writeheader()
+            writer.writerow(row)
+
+    # -- what agents read -------------------------------------------------------------------
+
+    def elapsed_text(self) -> str:
+        minutes = int((time.time() - self.started) // 60)
+        left = max(0, int((self.deadline - time.time()) // 60))
+        return f"{minutes // 60}h{minutes % 60:02d}m (about {left // 60}h{left % 60:02d}m left)"
+
+    def scoreboard(self, n: int = 15) -> str:
+        with self.lock:
+            recent = self.ledger[-n:]
+        lines = []
+        for e in recent:
+            if e["accepted"]:
+                outcome = f"MERGED, {fmt_elo(e)} Elo"
+            elif e.get("elo") is not None:
+                outcome = f"rejected ({e['reason']}, {fmt_elo(e)} Elo)"
+            else:
+                outcome = f"rejected at {e['gate']} ({e['reason']})"
+            lines.append(f"- #{e['id']} {e['agent']}: {e['summary']} -> {outcome}")
+        return "Recent verdicts, oldest first:\n" + "\n".join(lines) if lines else ""
+
+    def inbox_text(self, sub: Submission, verdict: dict) -> str:
+        word = "ACCEPTED (merged)" if verdict["accepted"] else "REJECTED"
+        parts = [
+            f"# Verdict on your submission #{sub.id} (session {sub.session}): {word}",
+            f"Change: {sub.summary}",
+            f"Gate: {verdict['gate']}: {verdict['reason']}",
+        ]
+        if "elo" in verdict:
+            parts.append(
+                f"Match: {fmt_elo(verdict)} Elo over {verdict['games']} games "
+                f"(W/D/L {verdict['wdl']}), LLR {verdict['llr']}, bounds {verdict['bounds']}, "
+                f"rulebook now {verdict['ifs']} ifs ({verdict['ifs_delta']:+d})."
+            )
+        if verdict.get("details"):
+            parts.append("Details:\n```\n" + verdict["details"][-2000:] + "\n```")
+        if verdict.get("losses"):
+            parts.append(
+                "## Games your version lost (each move's comment is the rule that chose it)"
+            )
+            parts += [f"```\n{g}\n```" for g in verdict["losses"]]
+        with self.lock:
+            mine = [e for e in self.ledger if e["agent"] == sub.agent]
+        if mine:
+            parts.append("## All your verdicts")
+            for e in mine:
+                result = "MERGED " + fmt_elo(e) if e["accepted"] else f"rejected ({e['reason']})"
+                parts.append(f"- #{e['id']}: {e['summary']} -> {result}")
+        return "\n\n".join(parts) + "\n"
+
+    # -- lifecycle ----------------------------------------------------------------------------
+
+    def stop(self, reason: str) -> None:
+        if not self.stop_event.is_set():
+            self.stop_reason = reason
+            log.warning("stopping: %s", reason)
+            self.stop_event.set()
+
+    def status(self) -> dict:
+        return {
+            "running": not self.stop_event.is_set(),
+            "updated": time.time(),
+            "started": self.started,
+            "deadline": self.deadline,
+            "elapsed": self.elapsed_text(),
+            "generation": self.generation,
+            "merged": self.merged,
+            "rejected": self.rejected,
+            "rejected_in_a_row": self.rejected_in_a_row,
+            "plateau": self.settings.plateau,
+            "sessions": self.sessions,
+            "max_sessions": self.settings.max_sessions,
+            "api_equivalent_cost_usd": round(self.cost_usd, 2),
+            "paused_until": self.paused_until if self.paused_until > time.time() else None,
+            "queue": self.judge.queue.qsize() if self.judge else 0,
+            "judge": (
+                f"#{self.judge.current.id} ({self.judge.current.agent}): {self.judge.stage}"
+                if self.judge and self.judge.current
+                else (self.judge.stage if self.judge else "")
+            ),
+            "agents": {
+                a.agent: {"lane": a.lane, "session": a.session, "state": a.state}
+                for a in self.agents
+            },
+            "stop_reason": self.stop_reason,
+            "model": self.settings.model,
+            "effort": self.settings.effort,
+        }
+
+    def write_status(self) -> None:
+        tmp = self.state / "status.json.tmp"
+        tmp.write_text(json.dumps(self.status(), indent=2))
+        tmp.replace(self.state / "status.json")
+
+    def run(self) -> None:
+        self.setup()
+        self.judge.start()
+        for agent in self.agents:
+            agent.start()
+            time.sleep(3)  # stagger the first sessions
+        log.info(
+            "swarm running: %s agents (%s, effort %s), %s h budget, plateau %s",
+            len(self.agents),
+            self.settings.model,
+            self.settings.effort,
+            self.settings.hours,
+            self.settings.plateau,
+        )
+        while not self.stop_event.is_set():
+            self.write_status()
+            if (self.state / "STOP").exists():
+                self.stop("stop requested")
+            elif time.time() > self.deadline:
+                self.stop(f"time budget of {self.settings.hours} h used")
+            elif self.rejected_in_a_row >= self.settings.plateau:
+                self.stop(f"plateau: {self.rejected_in_a_row} rejections in a row")
+            elif (
+                all(not a.is_alive() for a in self.agents)
+                and self.judge.queue.empty()
+                and self.judge.current is None
+            ):
+                self.stop("all agents finished (session budget used)")
+            self.stop_event.wait(5)
+        for agent in self.agents:
+            agent.kill()
+        for agent in self.agents:
+            agent.join(30)
+        self.judge.join(30)
+        self.write_status()
+        log.info(
+            "stopped (%s): %s merged, %s rejected, %s sessions, ~$%.2f API-equivalent",
+            self.stop_reason,
+            self.merged,
+            self.rejected,
+            self.sessions,
+            self.cost_usd,
+        )
+
+
+# -- CLI ------------------------------------------------------------------------------------------
+
+
+def print_status(home: Path) -> None:
+    state = home / "state"
+    path = state / "status.json"
+    if not path.exists():
+        print("no swarm has run here yet")
+        return
+    st = json.loads(path.read_text())
+    stale = time.time() - st["updated"] > 60
+    running = st["running"] and not stale
+    print(
+        f"swarm: {'RUNNING' if running else 'STOPPED'}"
+        + (f" ({st['stop_reason']})" if st["stop_reason"] else "")
+        + (" (status file is stale: the process is gone)" if st["running"] and stale else "")
+    )
+    print(f"  {st['elapsed']}  model {st['model']} effort {st['effort']}")
+    print(
+        f"  generation {st['generation']}: {st['merged']} merged, {st['rejected']} rejected "
+        f"({st['rejected_in_a_row']}/{st['plateau']} in a row), sessions "
+        f"{st['sessions']}/{st['max_sessions']}, ~${st['api_equivalent_cost_usd']} API-equivalent"
+    )
+    if st.get("paused_until"):
+        until = time.strftime("%H:%M", time.localtime(st["paused_until"]))
+        print(f"  PAUSED (usage limit) until {until}")
+    print(f"  judge: {st['judge'] or 'idle'}   queue: {st['queue']}")
+    for name, a in st["agents"].items():
+        print(f"  {name:<14} {a['lane']:<11} session {a['session']:<3} {a['state']}")
+    history = state / "history.csv"
+    if history.exists():
+        rows = list(csv.DictReader(history.open()))
+        print("\n  gen  ifs  puzzles  elo vs seed        change")
+        for r in rows[-10:]:
+            vs = r["elo_vs_seed"] or "0"
+            print(
+                f"  {r['gen']:>3}  {r['ifs']:>3}  {r['puzzle_accuracy']:>6}%  "
+                f"{float(vs):+7.1f}            {r['summary'][:60]}"
+            )
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(
+        prog="python -m swarm",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = p.add_subparsers(dest="command", required=True)
+    defaults = Settings()
+    run = sub.add_parser("run", help="start (or resume) the swarm")
+    run.add_argument("--agents", type=int, default=defaults.agents)
+    run.add_argument("--model", default=defaults.model)
+    run.add_argument("--effort", default=defaults.effort)
+    run.add_argument("--hours", type=float, default=defaults.hours)
+    run.add_argument("--plateau", type=int, default=defaults.plateau)
+    run.add_argument("--max-sessions", type=int, default=defaults.max_sessions)
+    run.add_argument("--sprt-pairs", type=int, default=defaults.sprt_pairs)
+    run.add_argument("--seed-pairs", type=int, default=defaults.seed_pairs)
+    run.add_argument("--concurrency", type=int, default=defaults.concurrency)
+    run.add_argument("--elo0", type=float, default=defaults.elo0)
+    run.add_argument("--elo1", type=float, default=defaults.elo1)
+    run.add_argument("--idle-cooldown", type=int, default=defaults.idle_cooldown)
+    run.add_argument("--claude-bin", default="")
+    run.add_argument("--fake", action="store_true", help="scripted agents, for testing")
+    for name in ("run", "status", "stop"):
+        target = run if name == "run" else sub.add_parser(name)
+        target.add_argument("--home", type=Path, default=defaults.home)
+    args = p.parse_args(argv)
+
+    if args.command == "status":
+        print_status(args.home)
+        return
+    if args.command == "stop":
+        (args.home / "state").mkdir(parents=True, exist_ok=True)
+        (args.home / "state" / "STOP").write_text("stop\n")
+        print("asked the swarm to stop; it finishes within a few seconds")
+        return
+
+    settings = Settings(
+        home=args.home,
+        agents=args.agents,
+        model=args.model,
+        effort=args.effort,
+        hours=args.hours,
+        plateau=args.plateau,
+        max_sessions=args.max_sessions,
+        sprt_pairs=args.sprt_pairs,
+        seed_pairs=args.seed_pairs,
+        concurrency=args.concurrency,
+        elo0=args.elo0,
+        elo1=args.elo1,
+        idle_cooldown=args.idle_cooldown,
+        claude_bin=args.claude_bin,
+        fake=args.fake,
+    )
+    settings.state.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(message)s",
+        datefmt="%H:%M:%S",
+        handlers=[
+            logging.StreamHandler(sys.stdout),
+            logging.FileHandler(settings.state / "run.log"),
+        ],
+    )
+    swarm = Swarm(settings)
+    signal.signal(signal.SIGINT, lambda *_: swarm.stop("interrupted"))
+    signal.signal(signal.SIGTERM, lambda *_: swarm.stop("terminated"))
+    swarm.run()
+
+
+if __name__ == "__main__":
+    main()

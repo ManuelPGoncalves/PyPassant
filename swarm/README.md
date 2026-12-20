@@ -1,0 +1,47 @@
+# The swarm
+
+A team of Claude agents (default: 10 × Claude Haiku 5.5 at `xhigh` effort) that grows
+pypassant's rulebook, one judged change at a time.
+
+```bash
+.venv/bin/python -m swarm run       # start (or resume); defaults below
+.venv/bin/python -m swarm status    # what every agent and the judge are doing
+.venv/bin/python -m swarm stop      # stop within a few seconds
+```
+
+**How it works.** Every agent has a lane (tactics, defense, endgames, positional, the
+arbiter, or steward), its own git worktree and a notes file that is its only memory.
+Each session is a fresh headless `claude -p` run that starts from the current
+`swarm/main`, makes one change to `src/pypassant/modules/` or `src/pypassant/knowledge/`,
+and ends with `SUBMIT:` or `NO SUBMISSION:`. Submissions queue for the **judge**, the only
+way into `swarm/main`. It checks, cheapest first: merge cleanly, only rulebook files,
+tests, speed, a legality smoke match, then an SPRT match (H0 +0 / H1 +10 Elo, up to
+1,500 game pairs) against the current rulebook. An agent waits, spending nothing,
+until its verdict, including games it lost, lands in its inbox. No peer votes:
+PyBot's report found a strict measurable gate beat voting and hierarchy.
+
+After every merge the judge runs a **hidden benchmark** the agents never see:
+5,000 Lichess puzzles and a fixed 400-game match against the seed rulebook. That is
+the data behind the README's plots (`<home>/state/history.csv`).
+
+**When it stops.** At the first of: 8 hours (`--hours`), 25 rejections in a row
+(`--plateau`), 400 sessions in total (`--max-sessions`), or `swarm stop` / Ctrl-C.
+Hitting the Claude usage limit pauses every agent (10, 20, 40, then 60 minutes)
+rather than stopping.
+
+**Where things live.** Outside the repo, in `../pypassant-swarm/` (`--home`):
+`worktrees/` (agents, judge, base, seed), `state/` (`run.log`, `ledger.jsonl` with every
+verdict, `history.csv`, `status.json`, and `agents/<name>/` with NOTES, INBOX and
+session logs). Merges land on the `swarm/main` branch; merging that into `main` is a
+human decision.
+
+**Auth and cost.** Agents run on whatever the `claude` CLI is logged in with. For
+supervised runs on a Claude subscription, make sure `ANTHROPIC_API_KEY` is unset (the
+orchestrator removes it from the agents' environment anyway). For unattended 24/7
+runs, use an API key: Anthropic's consumer terms restrict automated use of
+subscriptions. `status` reports the API-equivalent cost of the sessions so far.
+
+**Honest limits.** The sandbox is soft. Agents are limited to a list of allowed tools
+and can't see the benchmark files, but they could still run arbitrary Python. The
+real protection is the judge, which runs outside their reach and decides on games
+it plays itself.
