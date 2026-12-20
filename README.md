@@ -25,9 +25,9 @@ Every move comes with the rule that chose it:
 $ pypassant explain "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
 
    score  move     module               reason
- 1001000  Qxf7#    mate_in_one          Qxf7# is checkmate  [checkmate]
-     120  Bxf7+    win_material         Bxf7+ wins the pawn (+100)  [+100 material]
-      10  Qe2      escape_threat        Qe2 saves the queen on h5
+ 1001020  Qxf7#    mate_in_one          Qxf7# is checkmate  [checkmate, agreed by 1 more (+20)]
+     146  Bxf7+    win_material         Bxf7+ wins the pawn (+100)  [+100 material, agreed by 2 more (+26)]
+       0  Qe2      safe_fallback        Qe2: no rule fired, safest quiet move
      ...
 plays Qxf7# (chosen-by mate_in_one: Qxf7# is checkmate)
 ```
@@ -44,7 +44,7 @@ make install                          # creates .venv and installs pypassant
 ```
 
 Type moves as `e4`, `Nf3`, `O-O` or `e2e4`. After each reply the engine names the rule
-behind it (`pypassant plays e5   (opening_book: e5 is book)`). During a game, `why`
+behind it (`pypassant plays d5   (opening_book: d5 is book)`). During a game, `why`
 shows every move it considered, `hint` suggests a move for you, and `undo`, `flip`,
 `fen`, `pgn`, `resign` and `quit` do what they say.
 
@@ -54,26 +54,46 @@ and its engine output shows the rule behind each move.
 
 ## Results so far
 
-From the first swarm run, which started on 2026-12-20 and is still going. `make plots`
-redraws the charts from the run's history.
+From the first two swarm runs on 2026-12-20: about 1¾ hours, 63 agent sessions and
+37 judged changes, of which 13 merged. `make plots` redraws the charts.
 
-|                                       | Seed (hand-written) | Generation 4 (swarm) |
-| ------------------------------------- | ------------------- | -------------------- |
-| If statements                         | 52                  | 71                   |
-| Rule modules                          | 10                  | 14                   |
-| Elo vs. the seed rulebook (95% CI)    | 0                   | **+125** (+98, +153) |
-| Hidden Lichess puzzles, first move    | 41.3%               | **51.8%**            |
-| ...forks                              | 23.2%               | 67.9%                |
-| ...mate in 2                          | 28.3%               | 36.9%                |
+|                                       | Seed (hand-written) | Generation 13 (swarm) |
+| ------------------------------------- | ------------------- | --------------------- |
+| If statements                         | 52                  | 106                   |
+| Rule modules                          | 10                  | 18                    |
+| Elo vs. the seed rulebook (95% CI)    | 0                   | **+238** (+204, +277) |
+| Hidden Lichess puzzles, first move    | 41.3%               | **56.2%**             |
+| ...forks                              | 23.2%               | 69.5%                 |
+| ...mate in 2                          | 28.3%               | 39.3%                 |
+| Score vs. Maia 1100 (100 games)       | 28%                 | **55%**               |
+| Score vs. Stockfish at 1320 (100 games) | 17.5%             | **46.5%**             |
 
-"Elo vs. the seed" is measured over 200 game pairs against the seed rulebook, so it
-shows progress, not a rating against people. Calibrated anchors are on the roadmap.
-The agents never see the puzzles or these matches. A generation is one merged change.
+"Elo vs. the seed" comes from 200 game pairs against the seed rulebook. The agents
+never see the puzzles or these matches. A generation is one merged change.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/progress-dark.svg">
   <img alt="Elo vs the seed rulebook and hidden puzzle accuracy, per generation" src="docs/img/progress-light.svg" width="720">
 </picture>
+
+### How strong is it?
+
+We played both rulebooks against two ladders of rated opponents, 100 games per
+opponent ([`bench/calibrate.py`](bench/calibrate.py)):
+
+- **[Maia](https://github.com/CSSLab/maia-chess)**, neural networks trained to play like Lichess
+  players of a given rating, run without search. Generation 13 beats Maia 1100 (55%)
+  and loses to Maia 1300 (41%): about **1200 on Maia's scale**. The seed rulebook
+  scored 28% against Maia 1100: about 1000.
+- **Stockfish** at its weakest strength setting, `UCI_Elo` 1320: generation 13 scored
+  46.5% and the seed 17.5%. That puts them at about **1300** and 1050 on Stockfish's own
+  scale, which is not a human scale.
+
+So the swarm's first 1¾ hours added roughly 200–250 rating points, which agrees with
+the +238 Elo measured directly against the seed. Treat these as estimates: matches of
+100 fast games, against bots rather than people, and each Maia plays somewhat closer
+to the middle than the rating on its label. A Lichess bot account is next, for a
+rating against real players.
 
 ## How the engine works
 
@@ -149,6 +169,7 @@ sandbox and its limits.
 make test     # unit tests, tactics, UCI, rules lint, legality on 300 random positions
 make bench    # 100 game pairs vs. each anchor + 5,000 puzzles + if count -> bench/results/
 make ifs      # count the if statements in the rulebook
+.venv/bin/python bench/calibrate.py   # rate it against Maia and Stockfish (see bench/engines/)
 ```
 
 [`bench/referee.py`](bench/referee.py) is the trusted referee, and it owns the board. It
@@ -179,10 +200,9 @@ looks at the opponent's replies. Teaching it patterns like that is the swarm's j
 
 ## Roadmap
 
-- **Now: the swarm.** First run in progress. Next comes a swarm-size comparison: 1 vs. 4
-  vs. 10 agents on the same budget.
-- **Real ratings.** Calibrated anchors (Stockfish at fixed skill levels) and a Lichess bot
-  you can challenge.
+- **More swarm runs**, until the curve flattens, lowering the judge's bar as gains get
+  smaller. Then a swarm-size comparison: 1 vs. 4 vs. 10 agents on the same budget.
+- **A Lichess bot** you can challenge, for a rating against real players.
 - **Launch.** A browser demo that shows the rule behind every move, a public results
   page, and a write-up. The result is worth publishing whether the curve keeps climbing or
   flattens out.

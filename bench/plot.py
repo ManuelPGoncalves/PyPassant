@@ -245,9 +245,9 @@ def chart_hero(history: list[dict], t: dict, out: Path) -> None:
         ax.annotate(
             f"gen {last[4]}",
             (last[0], last[1]),
-            xytext=(10, 4),
+            xytext=(0, 14),
             textcoords="offset points",
-            ha="left",
+            ha="center",
             color=t["text"],
             fontsize=11,
             fontweight="bold",
