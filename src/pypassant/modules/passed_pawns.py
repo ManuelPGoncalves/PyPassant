@@ -14,8 +14,6 @@ def propose(view):
     for move in view.legal_moves:
         if view.piece_type_at(move.from_square) != chess.PAWN or view.is_capture(move):
             continue
-        if move.promotion:
-            continue  # promote.py handles these
         if not is_passed_pawn(view, move.from_square, us):
             continue
         rank = relative_rank(move.to_square, us)
