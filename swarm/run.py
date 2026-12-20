@@ -147,6 +147,22 @@ class Swarm:
             log.info("benchmarking the seed rulebook (generation 0)")
             bench = self.judge.hidden_benchmark(s.worktrees / "seed")
             self.append_history(0, seed, "seed", "", "seed rulebook", {}, bench)
+        self.backfill_history()
+
+    def backfill_history(self) -> None:
+        """Benchmark merges whose hidden benchmark a previous run stopped before finishing."""
+        with open(self.state / "history.csv") as f:
+            done = {int(row["gen"]) for row in csv.DictReader(f)}
+        merged = [entry for entry in self.ledger if entry["accepted"]]
+        for gen, entry in enumerate(merged, start=1):
+            if gen in done or not entry.get("merged"):
+                continue
+            log.info("benchmarking generation %s (#%s), unfinished last run", gen, entry["id"])
+            git("checkout", "-f", "--detach", entry["merged"], cwd=self.judge.J)
+            bench = self.judge.hidden_benchmark(self.judge.J)
+            self.append_history(
+                gen, entry["merged"], entry["agent"], entry["lane"], entry["summary"], entry, bench
+            )
 
     def resume(self) -> None:
         """Carry over what a previous run left: session counts, cost and queued submissions."""

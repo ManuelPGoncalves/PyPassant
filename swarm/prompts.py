@@ -41,7 +41,8 @@ and file or network access.
 tree: open them with Read.
 - Bash works, in don't-ask mode, for these commands only: `make test`, \
 `.venv/bin/python ...` (the practice and quickmatch tools, or `-c "..."`), \
-`.venv/bin/pypassant explain "<FEN>"`, `.venv/bin/pytest ...`, `git status`, `git diff`, \
+`.venv/bin/pypassant explain "<FEN>"`, `.venv/bin/pytest ...`, `git status`, `git diff` \
+(you are already in your worktree: no `git -C`), \
 `ls`, `cat`, `head` and `wc`. `git log` and `git show` are blocked: the scoreboard in your \
 session prompt lists recent merges and rejections. Run ONE command per call: no `;`, \
 `&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
