@@ -24,6 +24,10 @@ from pypassant.runtime.view import BoardView
 
 MATE_SCORE = 1_000_000
 REPEAT_WHILE_AHEAD_PENALTY = 40
+#: Share of each other module's priority that a move gets when that module proposes it too.
+AGREEMENT_SHARE = 1.0
+#: Modules whose proposals are candidates only, not votes (safe_fallback proposes every legal move).
+SILENT_MODULES = frozenset({"safe_fallback"})
 
 
 def _captured_value(view: BoardView, move: chess.Move) -> int:
@@ -66,16 +70,31 @@ def _score(view: BoardView, p: Proposal, balance: int) -> tuple[float, str]:
 
 
 def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
-    """Every proposed move once (its best proposal), best first."""
+    """Every proposed move once (its best proposal), best first.
+
+    When several modules propose the same move, each one beyond the first adds
+    its priority (times AGREEMENT_SHARE): two independent ideas agreeing on a
+    move is evidence for it. SILENT_MODULES still propose candidates, but their
+    votes do not count.
+    """
     best: dict[chess.Move, Proposal] = {}
+    votes: dict[chess.Move, dict[str, int]] = {}
     for p in proposals:
         cur = best.get(p.move)
         if cur is None or (p.priority, cur.module) > (cur.priority, p.module):
             best[p.move] = p
+        if p.module not in SILENT_MODULES:
+            seen = votes.setdefault(p.move, {})
+            seen[p.module] = max(p.priority, seen.get(p.module, p.priority))
     balance = material_balance(view, view.turn)
     ranked = []
     for p in best.values():
         score, note = _score(view, p, balance)
+        others = {m: v for m, v in votes.get(p.move, {}).items() if m != p.module}
+        if others:
+            agreement = int(AGREEMENT_SHARE * sum(others.values()))
+            score += agreement
+            note = ", ".join(filter(None, [note, f"agreed by {len(others)} more (+{agreement})"]))
         ranked.append(Ranked(score, p, note))
     ranked.sort(
         key=lambda r: (-r.score, -r.proposal.priority, r.proposal.module, r.proposal.move.uci())
