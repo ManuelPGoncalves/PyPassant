@@ -11,6 +11,11 @@ Engine specs:
   pypassant@PATH       another checkout (e.g. a git worktree), for new-vs-old tests
   random | greedy      the built-in anchors in bench/anchors
   uci:COMMAND          any UCI engine, e.g. "uci:stockfish"
+  "uci:COMMAND @ k=v"  the same with UCI options and search limits after " @ ":
+                       nodes=, depth= and movetime= are limits, anything else is
+                       an option. Calibrated anchors, for example:
+                       "uci:stockfish @ UCI_LimitStrength=true UCI_Elo=1500"
+                       "uci:lc0 --weights=maia-1100.pb.gz @ nodes=1"
 
 Examples:
   python bench/referee.py pypassant random --pairs 100
@@ -46,6 +51,38 @@ ANCHORS = {
 }
 
 
+LIMIT_KEYS = {"nodes": int, "depth": int, "movetime": float}
+
+
+def engine_settings(spec: str) -> tuple[dict, dict]:
+    """UCI options and search limits given after " @ " in a uci: spec."""
+    if not spec.startswith("uci:") or " @ " not in spec:
+        return {}, {}
+    options: dict = {}
+    limits: dict = {}
+    for item in shlex.split(spec.split(" @ ", 1)[1]):
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise SystemExit(f"expected key=value after ' @ ' in {spec!r}, got {item!r}")
+        if key in LIMIT_KEYS:
+            limits[key] = LIMIT_KEYS[key](value)
+        elif value.lower() in ("true", "false"):
+            options[key] = value.lower() == "true"
+        else:
+            options[key] = int(value) if value.lstrip("-").isdigit() else value
+    return options, limits
+
+
+def search_limit(spec: str, movetime: float) -> chess.engine.Limit:
+    """What to send with `go`: the spec's own limits, else --movetime."""
+    _, limits = engine_settings(spec)
+    if "nodes" in limits or "depth" in limits:
+        return chess.engine.Limit(
+            nodes=limits.get("nodes"), depth=limits.get("depth"), time=limits.get("movetime")
+        )
+    return chess.engine.Limit(time=limits.get("movetime", movetime))
+
+
 def engine_command(spec: str) -> tuple[list[str], dict[str, str]]:
     env = dict(os.environ)
     if spec == "pypassant" or spec.startswith("pypassant@"):
@@ -55,7 +92,7 @@ def engine_command(spec: str) -> tuple[list[str], dict[str, str]]:
     if spec in ANCHORS:
         return [sys.executable, str(ANCHORS[spec])], env
     if spec.startswith("uci:"):
-        return shlex.split(spec[4:]), env
+        return shlex.split(spec[4:].split(" @ ", 1)[0]), env
     raise SystemExit(f"unknown engine spec: {spec}")
 
 
@@ -91,6 +128,9 @@ def _engine(spec: str, max_move_time: float) -> chess.engine.SimpleEngine:
         cmd, env = engine_command(spec)
         eng = chess.engine.SimpleEngine.popen_uci(cmd, timeout=30, env=env)
         eng.timeout = max_move_time
+        options, _ = engine_settings(spec)
+        if options:
+            eng.configure(options)
         _ENGINES[spec] = eng
     return eng
 
@@ -131,7 +171,7 @@ def play_game(white: str, black: str, opening: list[str], cfg: dict) -> dict:
             eng = _engine(spec, cfg["max_move_time"])
             played = eng.play(
                 board,
-                chess.engine.Limit(time=cfg["movetime"]),
+                search_limit(spec, cfg["movetime"]),
                 game=game_key,
                 info=chess.engine.INFO_BASIC,
             )

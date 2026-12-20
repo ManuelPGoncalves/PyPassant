@@ -1,0 +1,414 @@
+{
+  "candidate": "pypassant@~/pypassant-swarm/worktrees/seed",
+  "pairs": 50,
+  "matches": [
+    {
+      "anchor": "random",
+      "spec": "random",
+      "rating": null,
+      "scale": "",
+      "wdl": {
+        "W": 100
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          0,
+          0,
+          0,
+          0,
+          50
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 1.0,
+        "elo": null,
+        "elo_95": [
+          null,
+          null
+        ],
+        "llr": 19.513,
+        "sprt": "H1 (accept)"
+      },
+      "implied": null
+    },
+    {
+      "anchor": "greedy",
+      "spec": "greedy",
+      "rating": null,
+      "scale": "",
+      "wdl": {
+        "W": 99,
+        "D": 1
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          0,
+          0,
+          0,
+          1,
+          49
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.995,
+        "elo": 919.5,
+        "elo_95": [
+          730.5,
+          null
+        ],
+        "llr": 18.318,
+        "sprt": "H1 (accept)"
+      },
+      "implied": null
+    },
+    {
+      "anchor": "maia-1100",
+      "spec": "uci:bench/engines/lc0 --weights=bench/engines/maia/maia-1100.pb.gz --threads=1 @ nodes=1",
+      "rating": 1100,
+      "scale": "Lichess (human)",
+      "wdl": {
+        "W": 15,
+        "L": 59,
+        "D": 26
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          19,
+          15,
+          8,
+          7,
+          1
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.28,
+        "elo": -164.1,
+        "elo_95": [
+          -238.6,
+          -101.5
+        ],
+        "llr": -1.867,
+        "sprt": "running"
+      },
+      "implied": [
+        935.9,
+        34.974489795918366
+      ]
+    },
+    {
+      "anchor": "maia-1300",
+      "spec": "uci:bench/engines/lc0 --weights=bench/engines/maia/maia-1300.pb.gz --threads=1 @ nodes=1",
+      "rating": 1300,
+      "scale": "Lichess (human)",
+      "wdl": {
+        "L": 66,
+        "D": 23,
+        "W": 11
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          22,
+          15,
+          10,
+          2,
+          1
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.225,
+        "elo": -214.8,
+        "elo_95": [
+          -292.3,
+          -152.8
+        ],
+        "llr": -2.884,
+        "sprt": "running"
+      },
+      "implied": [
+        1085.2,
+        35.58673469387755
+      ]
+    },
+    {
+      "anchor": "maia-1500",
+      "spec": "uci:bench/engines/lc0 --weights=bench/engines/maia/maia-1500.pb.gz --threads=1 @ nodes=1",
+      "rating": 1500,
+      "scale": "Lichess (human)",
+      "wdl": {
+        "D": 23,
+        "L": 69,
+        "W": 8
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          23,
+          18,
+          7,
+          1,
+          1
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.195,
+        "elo": -246.3,
+        "elo_95": [
+          -326.3,
+          -184.0
+        ],
+        "llr": -3.662,
+        "sprt": "H0 (reject)"
+      },
+      "implied": [
+        1253.7,
+        36.30102040816327
+      ]
+    },
+    {
+      "anchor": "maia-1700",
+      "spec": "uci:bench/engines/lc0 --weights=bench/engines/maia/maia-1700.pb.gz --threads=1 @ nodes=1",
+      "rating": 1700,
+      "scale": "Lichess (human)",
+      "wdl": {
+        "L": 70,
+        "D": 25,
+        "W": 5
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          22,
+          21,
+          7,
+          0,
+          0
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.175,
+        "elo": -269.4,
+        "elo_95": [
+          -335.7,
+          -216.3
+        ],
+        "llr": -5.709,
+        "sprt": "H0 (reject)"
+      },
+      "implied": [
+        1430.6,
+        30.459183673469383
+      ]
+    },
+    {
+      "anchor": "maia-1900",
+      "spec": "uci:bench/engines/lc0 --weights=bench/engines/maia/maia-1900.pb.gz --threads=1 @ nodes=1",
+      "rating": 1900,
+      "scale": "Lichess (human)",
+      "wdl": {
+        "L": 86,
+        "D": 10,
+        "W": 4
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          38,
+          8,
+          2,
+          2,
+          0
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.09,
+        "elo": -401.9,
+        "elo_95": [
+          -558.6,
+          -313.3
+        ],
+        "llr": -6.174,
+        "sprt": "H0 (reject)"
+      },
+      "implied": null
+    },
+    {
+      "anchor": "stockfish-1320",
+      "spec": "uci:bench/engines/stockfish @ UCI_LimitStrength=true UCI_Elo=1320 Threads=1",
+      "rating": 1320,
+      "scale": "Stockfish UCI_Elo",
+      "wdl": {
+        "L": 80,
+        "W": 15,
+        "D": 5
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          32,
+          4,
+          12,
+          1,
+          1
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.175,
+        "elo": -269.4,
+        "elo_95": [
+          -374.1,
+          -194.6
+        ],
+        "llr": -3.111,
+        "sprt": "H0 (reject)"
+      },
+      "implied": [
+        1050.6,
+        45.79081632653062
+      ]
+    },
+    {
+      "anchor": "stockfish-1500",
+      "spec": "uci:bench/engines/stockfish @ UCI_LimitStrength=true UCI_Elo=1500 Threads=1",
+      "rating": 1500,
+      "scale": "Stockfish UCI_Elo",
+      "wdl": {
+        "L": 92,
+        "D": 5,
+        "W": 3
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          42,
+          5,
+          3,
+          0,
+          0
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.055,
+        "elo": -494.0,
+        "elo_95": [
+          -698.9,
+          -396.8
+        ],
+        "llr": -9.602,
+        "sprt": "H0 (reject)"
+      },
+      "implied": null
+    },
+    {
+      "anchor": "stockfish-1700",
+      "spec": "uci:bench/engines/stockfish @ UCI_LimitStrength=true UCI_Elo=1700 Threads=1",
+      "rating": 1700,
+      "scale": "Stockfish UCI_Elo",
+      "wdl": {
+        "L": 97,
+        "D": 3
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 50,
+        "games": 100,
+        "pentanomial": [
+          47,
+          3,
+          0,
+          0,
+          0
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.015,
+        "elo": -726.9,
+        "elo_95": [
+          null,
+          -595.4
+        ],
+        "llr": -16.892,
+        "sprt": "H0 (reject)"
+      },
+      "implied": null
+    }
+  ],
+  "estimates": {
+    "Lichess (human)": {
+      "rating": 1009,
+      "plus_minus_95": 49,
+      "from": [
+        "maia-1100",
+        "maia-1300"
+      ]
+    },
+    "Stockfish UCI_Elo": {
+      "rating": 1051,
+      "plus_minus_95": 90,
+      "from": [
+        "stockfish-1320"
+      ]
+    }
+  }
+}
