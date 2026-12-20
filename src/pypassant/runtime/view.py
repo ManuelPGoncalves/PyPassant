@@ -44,19 +44,32 @@ def _see_gain(board: chess.Board, square: chess.Square) -> int:
     target = board.piece_at(square)
     if target is None or target.color == board.turn or target.piece_type == chess.KING:
         return 0
-    captures = list(board.generate_legal_captures(to_mask=chess.BB_SQUARES[square]))
-    if not captures:
+    attackers = board.attackers_mask(board.turn, square)
+    if not attackers:
+        return 0  # every legal capture on `square` comes from an attacker
+    # The least valuable piece that can legally capture. Piece types are tried in
+    # order of value; within a type, generation order decides, as min() over all
+    # legal captures would.
+    move = None
+    for piece_type in _BY_VALUE:
+        movers = attackers & board.pieces_mask(piece_type, board.turn)
+        if not movers:
+            continue
+        captures = board.generate_legal_captures(from_mask=movers, to_mask=chess.BB_SQUARES[square])
+        move = min(captures, key=_prefer_queen_promotion, default=None)
+        if move is not None:
+            break
+    if move is None:
         return 0
-
-    def mover_value(move: chess.Move) -> tuple[int, int]:
-        piece = board.piece_type_at(move.from_square)
-        # Prefer queen promotion among equal movers.
-        return (SEE_VALUES[piece], -(move.promotion or 0))
-
-    move = min(captures, key=mover_value)
     gain = SEE_VALUES[target.piece_type]
     if move.promotion:
         gain += SEE_VALUES[move.promotion] - SEE_VALUES[chess.PAWN]
+    # If nothing of theirs can reach the square once our piece has left its own,
+    # there is no recapture to play out.
+    if not board.attackers_mask(
+        not board.turn, square, board.occupied & ~chess.BB_SQUARES[move.from_square]
+    ):
+        return gain
     board.push(move)
     try:
         gain -= _see_gain(board, square)
@@ -65,16 +78,27 @@ def _see_gain(board: chess.Board, square: chess.Square) -> int:
     return max(0, gain)
 
 
+#: Capturing piece types from least to most valuable by SEE_VALUES (the king counts 0).
+_BY_VALUE = sorted(SEE_VALUES, key=SEE_VALUES.__getitem__)
+
+
+def _prefer_queen_promotion(move: chess.Move) -> int:
+    return -(move.promotion or 0)
+
+
 class BoardView:
     """Read-only view of a position. See the module docstring for the rules."""
 
-    __slots__ = ("_board", "_depth", "_after_cache", "_legal")
+    __slots__ = ("_board", "_depth", "_after_cache", "_legal", "_origin", "_exchange_cache")
 
     def __init__(self, board: chess.Board, *, _depth: int = 0) -> None:
         self._board = board
         self._depth = _depth
         self._after_cache: dict[chess.Move, BoardView] = {}
         self._legal: tuple[chess.Move, ...] | None = None
+        #: For an after-view: the root view and the move that led here.
+        self._origin: tuple[BoardView, chess.Move] | None = None
+        self._exchange_cache: dict[tuple[chess.Square, chess.Color], int] = {}
 
     # -- lookahead (root only) ------------------------------------------------
 
@@ -105,9 +129,14 @@ class BoardView:
         if view is None:
             if move not in self.legal_moves:
                 raise ValueError(f"illegal move {move.uci()} in {self._board.fen()}")
-            board = self._board.copy(stack=True)
+            # Copy only the moves since the last capture or pawn move: repetition
+            # checks never look further back, and copying a long game's whole move
+            # history for every candidate move was a large share of the engine's time.
+            # root_fen() and moves_played() still see the whole game via _origin.
+            board = self._board.copy(stack=self._board.halfmove_clock + 1)
             board.push(move)
             view = BoardView(board, _depth=1)
+            view._origin = (self, move)
             self._after_cache[move] = view
         return view
 
@@ -140,10 +169,15 @@ class BoardView:
 
     def root_fen(self) -> str:
         """FEN of the position the game started from."""
+        if self._origin is not None:
+            return self._origin[0].root_fen()
         return self._board.root().fen()
 
     def moves_played(self) -> tuple[str, ...]:
         """Moves played so far (UCI strings), from the game's starting position."""
+        if self._origin is not None:
+            root, move = self._origin
+            return root.moves_played() + (move.uci(),)
         return tuple(m.uci() for m in self._board.move_stack)
 
     def piece_at(self, square: chess.Square) -> chess.Piece | None:
@@ -254,8 +288,13 @@ class BoardView:
     def exchange_value(self, square: chess.Square, by: chess.Color | None = None) -> int:
         """Material `by` (default: side to move) would win by starting a capture
         sequence on `square` right now. 0 if nothing is to be won there."""
-        scratch = self._board.copy(stack=False)
-        if by is not None and by != scratch.turn:
-            scratch.turn = by
-            scratch.ep_square = None
-        return _see_gain(scratch, square)
+        side = self._board.turn if by is None else by
+        key = (square, side)
+        cached = self._exchange_cache.get(key)
+        if cached is None:  # a view never changes, so neither does the answer
+            scratch = self._board.copy(stack=False)
+            if side != scratch.turn:
+                scratch.turn = side
+                scratch.ep_square = None
+            cached = self._exchange_cache[key] = _see_gain(scratch, square)
+        return cached

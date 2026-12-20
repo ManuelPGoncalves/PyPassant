@@ -109,3 +109,79 @@ def test_bad_modules_are_contained():
     assert decision.module == "fine"
     assert "crashes" in decision.report.errors
     assert decision.report.rejected
+
+
+# -- the speedups in view.py must not change a single answer ---------------------------
+
+
+def _see_gain_reference(board: chess.Board, square: chess.Square) -> int:
+    """The original, straightforward static exchange: every legal capture, cheapest
+    first, played out on the board. view._see_gain must always agree with it."""
+    from pypassant.runtime.view import SEE_VALUES
+
+    target = board.piece_at(square)
+    if target is None or target.color == board.turn or target.piece_type == chess.KING:
+        return 0
+    captures = list(board.generate_legal_captures(to_mask=chess.BB_SQUARES[square]))
+    if not captures:
+        return 0
+    move = min(
+        captures,
+        key=lambda m: (SEE_VALUES[board.piece_type_at(m.from_square)], -(m.promotion or 0)),
+    )
+    gain = SEE_VALUES[target.piece_type]
+    if move.promotion:
+        gain += SEE_VALUES[move.promotion] - SEE_VALUES[chess.PAWN]
+    board.push(move)
+    try:
+        gain -= _see_gain_reference(board, square)
+    finally:
+        board.pop()
+    return max(0, gain)
+
+
+def test_fast_exchange_matches_the_reference():
+    from conftest import random_positions
+
+    from pypassant.runtime.view import _see_gain
+
+    checked = 0
+    for board in random_positions(250, seed=77):
+        for side in (chess.WHITE, chess.BLACK):
+            scratch = board.copy(stack=False)
+            if scratch.turn != side:
+                scratch.turn, scratch.ep_square = side, None
+            for square in chess.SQUARES:
+                assert _see_gain(scratch, square) == _see_gain_reference(scratch, square), (
+                    scratch.fen(),
+                    chess.square_name(square),
+                )
+                checked += 1
+    assert checked == 250 * 2 * 64
+
+
+def test_after_views_keep_repetitions_and_history():
+    import random
+
+    rng = random.Random(5)
+    for _ in range(60):
+        board = chess.Board()
+        # Shuffle knights back and forth between real moves, so repetitions happen.
+        for ply in range(rng.randint(10, 90)):
+            moves = list(board.legal_moves)
+            if not moves:
+                break
+            knights = [m for m in moves if board.piece_type_at(m.from_square) == chess.KNIGHT]
+            pool = knights if knights and ply % 3 else moves
+            board.push(rng.choice(pool))
+        if board.is_game_over():
+            continue
+        view = BoardView(board)
+        for move in view.legal_moves:
+            full = board.copy()
+            full.push(move)
+            after = view.after(move)
+            for count in (2, 3):
+                assert after.is_repetition(count) == full.is_repetition(count)
+            assert after.moves_played() == tuple(m.uci() for m in full.move_stack)
+            assert after.root_fen() == full.root().fen()

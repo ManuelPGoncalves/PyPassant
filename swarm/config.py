@@ -101,13 +101,16 @@ class Settings:
     idle_cooldown: int = 5 * 60  # wait after a session that submitted nothing
     sprt_pairs: int = 1500
     elo0: float = 0.0
-    elo1: float = 10.0
+    # +20 while merged changes are worth +15 to +65 Elo: about 4x fewer games per verdict
+    # than +10. Lower it (--elo1 10, then 5) once the easy gains are gone, as Fishtest does.
+    elo1: float = 20.0
     steward_elo0: float = -6.0
     steward_elo1: float = 2.0
     concurrency: int = 7
     seed_pairs: int = 200
     claude_bin: str = ""
     fake: bool = False  # scripted agents instead of Claude (for testing the plumbing)
+    api_key: bool = False  # bill ANTHROPIC_API_KEY instead of the `claude` login
 
     @property
     def state(self) -> Path:

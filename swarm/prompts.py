@@ -36,6 +36,19 @@ and file or network access.
 4. An SPRT match against the current rulebook: up to 3,000 games from varied openings. \
 {bounds} Most ideas fail. Small, sharp ideas that change real games are what pass.
 
+## Your tools
+- Look at files with Read, Glob and Grep. Your notes and inbox live outside the working \
+tree: open them with Read.
+- Bash works, in don't-ask mode, for these commands only: `make test`, \
+`.venv/bin/python ...` (the practice and quickmatch tools, or `-c "..."`), \
+`.venv/bin/pypassant explain "<FEN>"`, `.venv/bin/pytest ...`, `git status`, `git diff`, \
+`ls`, `cat`, `head` and `wc`. `git log` and `git show` are blocked: the scoreboard in your \
+session prompt lists recent merges and rejections. Run ONE command per call: no `;`, \
+`&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
+- A refused call means that form of command is not allowed. It does NOT mean Bash is off: \
+retry with an allowed command. Measuring is part of the job. A session that never runs \
+`make test` and a practice or quickmatch run is working blind.
+
 ## This session
 1. Read your notes (`{notes}`) and inbox (`{inbox}`): your last verdict and lost games \
 are there. Read the scoreboard in the prompt so you don't repeat ideas that already failed.

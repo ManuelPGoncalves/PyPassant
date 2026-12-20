@@ -13,16 +13,19 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import json
 import logging
+import os
 import signal
+import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
 from swarm.agent import AgentWorker
-from swarm.config import INTEGRATION, PYTHON, TEAM, Settings, find_claude
+from swarm.config import INTEGRATION, PYTHON, REPO, TEAM, Settings, find_claude
 from swarm.gitops import branch_exists, git, rev
 from swarm.judge import Judge, Submission
 
@@ -83,14 +86,34 @@ class Swarm:
 
     # -- setup -------------------------------------------------------------------------
 
+    def claim_pid(self) -> None:
+        """Refuse to start if another swarm is already running from this home."""
+        pid_file = self.state / "swarm.pid"
+        if pid_file.exists():
+            try:
+                other = int(pid_file.read_text())
+                os.kill(other, 0)
+            except (ValueError, OSError):
+                pass  # stale pid file: that process is gone
+            else:
+                if other != os.getpid():
+                    raise SystemExit(
+                        f"a swarm is already running from {self.settings.home} (pid {other}); "
+                        "stop it with `python -m swarm stop` first"
+                    )
+        pid_file.write_text(f"{os.getpid()}\n")
+
     def setup(self) -> None:
         s = self.settings
         self.state.mkdir(parents=True, exist_ok=True)
+        self.claim_pid()
         (self.state / "STOP").unlink(missing_ok=True)
         if not PYTHON.exists():
             raise SystemExit(f"{PYTHON} missing: run `make install` first")
         if not s.fake and not s.claude_bin:
             s.claude_bin = find_claude()
+        if s.api_key and not os.environ.get("ANTHROPIC_API_KEY"):
+            raise SystemExit("--api-key needs ANTHROPIC_API_KEY set in the environment")
         if not branch_exists(INTEGRATION):
             git("branch", INTEGRATION, "main")
             log.info("created %s from main", INTEGRATION)
@@ -119,10 +142,40 @@ class Swarm:
             agent = AgentWorker(self, name, lane)
             agent.setup()
             self.agents.append(agent)
+        self.resume()
         if not (self.state / "history.csv").exists():
             log.info("benchmarking the seed rulebook (generation 0)")
             bench = self.judge.hidden_benchmark(s.worktrees / "seed")
             self.append_history(0, seed, "seed", "", "seed rulebook", {}, bench)
+
+    def resume(self) -> None:
+        """Carry over what a previous run left: session counts, cost and queued submissions."""
+        for agent in self.agents:
+            path = agent.dir / "sessions.jsonl"
+            if not path.exists():
+                continue
+            records = [json.loads(line) for line in path.read_text().splitlines() if line]
+            agent.session = max((r.get("session", 0) for r in records), default=0)
+            self.sessions += len(records)
+            self.cost_usd += sum(r.get("cost_usd") or 0.0 for r in records)
+        judged = {entry["id"] for entry in self.ledger}
+        by_name = {agent.agent: agent for agent in self.agents}
+        for path in sorted(self.pending_dir.glob("*.json"), key=lambda p: int(p.stem)):
+            sub = Submission(**json.loads(path.read_text()))
+            agent = by_name.get(sub.agent)
+            if agent is None or sub.id in judged:
+                path.unlink()
+                continue
+            agent.pending = sub
+            self.next_id = max(self.next_id, sub.id + 1)
+            self.judge.queue.put(sub)
+            log.info("re-queued #%s by %s: %s", sub.id, sub.agent, sub.summary[:80])
+
+    @property
+    def pending_dir(self) -> Path:
+        path = self.state / "pending"
+        path.mkdir(exist_ok=True)
+        return path
 
     def load_ledger(self) -> None:
         path = self.state / "ledger.jsonl"
@@ -185,6 +238,7 @@ class Swarm:
             )
             self.next_id += 1
         log.info("#%s submitted by %s: %s", sub.id, agent.agent, summary)
+        (self.pending_dir / f"{sub.id}.json").write_text(json.dumps(dataclasses.asdict(sub)))
         self.judge.queue.put(sub)
         return sub
 
@@ -204,6 +258,7 @@ class Swarm:
             self.ledger.append(entry)
             with open(self.state / "ledger.jsonl", "a") as f:
                 f.write(json.dumps(entry) + "\n")
+            (self.pending_dir / f"{sub.id}.json").unlink(missing_ok=True)
             if verdict["accepted"]:
                 self.merged += 1
                 self.generation += 1
@@ -288,7 +343,20 @@ class Swarm:
             else:
                 outcome = f"rejected at {e['gate']} ({e['reason']})"
             lines.append(f"- #{e['id']} {e['agent']}: {e['summary']} -> {outcome}")
-        return "Recent verdicts, oldest first:\n" + "\n".join(lines) if lines else ""
+        text = "Recent verdicts, oldest first:\n" + "\n".join(lines) if lines else ""
+        waiting = []
+        for path in sorted(self.pending_dir.glob("*.json"), key=lambda p: int(p.stem)):
+            try:
+                sub = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue  # judged and removed while we were reading
+            waiting.append(f"- #{sub['id']} {sub['agent']}: {sub['summary']}")
+        if waiting:
+            text += (
+                "\n\nWaiting for the judge (not judged yet: don't submit the same idea):\n"
+                + "\n".join(waiting)
+            )
+        return text.strip()
 
     def inbox_text(self, sub: Submission, verdict: dict) -> str:
         word = "ACCEPTED (merged)" if verdict["accepted"] else "REJECTED"
@@ -370,12 +438,13 @@ class Swarm:
             agent.start()
             time.sleep(3)  # stagger the first sessions
         log.info(
-            "swarm running: %s agents (%s, effort %s), %s h budget, plateau %s",
+            "swarm running: %s agents (%s, effort %s), %s h budget, plateau %s, billed to %s",
             len(self.agents),
             self.settings.model,
             self.settings.effort,
             self.settings.hours,
             self.settings.plateau,
+            "ANTHROPIC_API_KEY" if self.settings.api_key else "the claude login",
         )
         while not self.stop_event.is_set():
             self.write_status()
@@ -398,6 +467,7 @@ class Swarm:
             agent.join(30)
         self.judge.join(30)
         self.write_status()
+        (self.state / "swarm.pid").unlink(missing_ok=True)
         log.info(
             "stopped (%s): %s merged, %s rejected, %s sessions, ~$%.2f API-equivalent",
             self.stop_reason,
@@ -472,6 +542,17 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--idle-cooldown", type=int, default=defaults.idle_cooldown)
     run.add_argument("--claude-bin", default="")
     run.add_argument("--fake", action="store_true", help="scripted agents, for testing")
+    run.add_argument(
+        "--api-key",
+        action="store_true",
+        help="bill agents to ANTHROPIC_API_KEY (needed for unattended runs); without it the "
+        "key is removed from their environment and they use the claude login",
+    )
+    run.add_argument(
+        "--detach",
+        action="store_true",
+        help="run in the background, so closing the terminal or editor doesn't stop it",
+    )
     for name in ("run", "status", "stop"):
         target = run if name == "run" else sub.add_parser(name)
         target.add_argument("--home", type=Path, default=defaults.home)
@@ -484,6 +565,27 @@ def main(argv: list[str] | None = None) -> None:
         (args.home / "state").mkdir(parents=True, exist_ok=True)
         (args.home / "state" / "STOP").write_text("stop\n")
         print("asked the swarm to stop; it finishes within a few seconds")
+        return
+
+    if args.detach:
+        state = args.home / "state"
+        state.mkdir(parents=True, exist_ok=True)
+        rest = [a for a in (sys.argv[1:] if argv is None else argv) if a != "--detach"]
+        with open(state / "run.out", "a") as out:
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "swarm", *rest],
+                cwd=REPO,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        print(
+            f"swarm started in the background (pid {proc.pid})\n"
+            f"  progress: python -m swarm status\n"
+            f"  log:      {state / 'run.log'}\n"
+            f"  stop:     python -m swarm stop"
+        )
         return
 
     settings = Settings(
@@ -502,6 +604,7 @@ def main(argv: list[str] | None = None) -> None:
         idle_cooldown=args.idle_cooldown,
         claude_bin=args.claude_bin,
         fake=args.fake,
+        api_key=args.api_key,
     )
     settings.state.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(

@@ -37,6 +37,10 @@ ALLOWED_TOOLS = [
     "Bash(.venv/bin/pytest:*)",
     "Bash(git status:*)",
     "Bash(git diff:*)",
+    "Bash(ls:*)",
+    "Bash(cat:*)",
+    "Bash(head:*)",
+    "Bash(wc:*)",
 ]
 DISALLOWED_TOOLS = ["WebFetch", "WebSearch", "Agent", "Bash(git show:*)", "Bash(git log:*)"]
 
@@ -232,6 +236,8 @@ class AgentWorker(threading.Thread):
             inbox=self.inbox.read_text() if self.inbox.exists() else "",
         )
         env = {k: v for k, v in os.environ.items() if not SESSION_VARS.match(k)}
+        if self.settings.api_key:  # opted in: agents bill this key, not the claude login
+            env["ANTHROPIC_API_KEY"] = os.environ["ANTHROPIC_API_KEY"]
         env.update(
             {
                 "PYTHONPATH": str(self.wt / "src"),
