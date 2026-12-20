@@ -1,0 +1,255 @@
+{
+  "date": "2026-12-20 15:14",
+  "commit": "unknown",
+  "rulebook": {
+    "ifs": 52,
+    "lines": 312,
+    "rule_modules": 10,
+    "files": {
+      "__init__.py": {
+        "ifs": 0,
+        "lines": 6
+      },
+      "_helpers.py": {
+        "ifs": 8,
+        "lines": 52
+      },
+      "arbiter.py": {
+        "ifs": 11,
+        "lines": 74
+      },
+      "center_control.py": {
+        "ifs": 3,
+        "lines": 19
+      },
+      "develop_and_castle.py": {
+        "ifs": 8,
+        "lines": 28
+      },
+      "endgame_mopup.py": {
+        "ifs": 4,
+        "lines": 31
+      },
+      "escape_threat.py": {
+        "ifs": 4,
+        "lines": 23
+      },
+      "mate_in_one.py": {
+        "ifs": 1,
+        "lines": 7
+      },
+      "opening_book.py": {
+        "ifs": 3,
+        "lines": 16
+      },
+      "passed_pawns.py": {
+        "ifs": 4,
+        "lines": 18
+      },
+      "promote.py": {
+        "ifs": 1,
+        "lines": 8
+      },
+      "safe_fallback.py": {
+        "ifs": 1,
+        "lines": 13
+      },
+      "win_material.py": {
+        "ifs": 4,
+        "lines": 17
+      }
+    }
+  },
+  "matches": {
+    "random": {
+      "engine1": "pypassant",
+      "engine2": "random",
+      "commit": "unknown",
+      "seconds": 8.6,
+      "settings": {
+        "movetime": 0.1,
+        "max_move_time": 2.0,
+        "max_plies": 400,
+        "openings": "bench/openings/balanced.txt",
+        "sprt": false
+      },
+      "wdl": {
+        "W": 200
+      },
+      "terminations": {
+        "checkmate": 200
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 100,
+        "games": 200,
+        "pentanomial": [
+          0,
+          0,
+          0,
+          0,
+          100
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 1.0,
+        "elo": null,
+        "elo_95": [
+          null,
+          null
+        ],
+        "llr": 76.85,
+        "sprt": "H1 (accept)"
+      }
+    },
+    "greedy": {
+      "engine1": "pypassant",
+      "engine2": "greedy",
+      "commit": "unknown",
+      "seconds": 7.8,
+      "settings": {
+        "movetime": 0.1,
+        "max_move_time": 2.0,
+        "max_plies": 400,
+        "openings": "bench/openings/balanced.txt",
+        "sprt": false
+      },
+      "wdl": {
+        "W": 199,
+        "L": 1
+      },
+      "terminations": {
+        "checkmate": 200
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 100,
+        "games": 200,
+        "pentanomial": [
+          0,
+          0,
+          1,
+          0,
+          99
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.995,
+        "elo": 919.5,
+        "elo_95": [
+          729.9,
+          null
+        ],
+        "llr": 60.603,
+        "sprt": "H1 (accept)"
+      }
+    }
+  },
+  "puzzles": {
+    "puzzles": 5000,
+    "solved": 2067,
+    "accuracy": 41.3,
+    "by_rating": {
+      "0-1000": {
+        "accuracy": 63.2,
+        "n": 1178
+      },
+      "1000-1400": {
+        "accuracy": 45.9,
+        "n": 1313
+      },
+      "1400-1800": {
+        "accuracy": 30.3,
+        "n": 1090
+      },
+      "1800-2200": {
+        "accuracy": 28.0,
+        "n": 867
+      },
+      "2200-4000": {
+        "accuracy": 26.6,
+        "n": 552
+      }
+    },
+    "by_theme": {
+      "advantage": {
+        "accuracy": 32.0,
+        "n": 1383
+      },
+      "backRankMate": {
+        "accuracy": 49.1,
+        "n": 175
+      },
+      "crushing": {
+        "accuracy": 31.6,
+        "n": 1920
+      },
+      "defensiveMove": {
+        "accuracy": 43.7,
+        "n": 293
+      },
+      "discoveredAttack": {
+        "accuracy": 19.8,
+        "n": 252
+      },
+      "endgame": {
+        "accuracy": 38.1,
+        "n": 2533
+      },
+      "fork": {
+        "accuracy": 23.2,
+        "n": 652
+      },
+      "hangingPiece": {
+        "accuracy": 93.9,
+        "n": 181
+      },
+      "mateIn1": {
+        "accuracy": 100.0,
+        "n": 766
+      },
+      "mateIn2": {
+        "accuracy": 28.3,
+        "n": 700
+      },
+      "middlegame": {
+        "accuracy": 43.7,
+        "n": 2238
+      },
+      "opening": {
+        "accuracy": 53.7,
+        "n": 229
+      },
+      "pin": {
+        "accuracy": 31.2,
+        "n": 282
+      },
+      "promotion": {
+        "accuracy": 41.9,
+        "n": 117
+      },
+      "skewer": {
+        "accuracy": 28.2,
+        "n": 103
+      }
+    },
+    "solved_by_module": {
+      "win_material": 792,
+      "mate_in_one": 768,
+      "safe_fallback": 298,
+      "escape_threat": 108,
+      "passed_pawns": 89,
+      "develop_and_castle": 6,
+      "promote": 5,
+      "center_control": 1
+    }
+  }
+}
