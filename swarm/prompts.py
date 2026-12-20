@@ -26,7 +26,8 @@ draws score by material balance. The highest score is played.
 
 ## What you may change
 Only files under `src/pypassant/modules/` and `src/pypassant/knowledge/`. New module \
-files are welcome. Anything else is thrown away. The lint in `tests/test_rules.py` \
+files are welcome. To delete a file, empty it: it is removed when your change is \
+committed. Anything else is thrown away. The lint in `tests/test_rules.py` \
 forbids chess.Board, push/pop, os/sys/subprocess/engine imports, private attributes, \
 and file or network access.
 

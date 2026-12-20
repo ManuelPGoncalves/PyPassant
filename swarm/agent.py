@@ -176,6 +176,10 @@ class AgentWorker(threading.Thread):
             if m:
                 summary = m.group(1).strip().strip("*`").strip()
                 break
+        # Agents can't delete files, so an emptied rulebook file means "remove this".
+        for path in self.wt.glob("src/pypassant/*/*.py"):
+            if path.name != "__init__.py" and not path.read_text().strip():
+                path.unlink()
         changed = git("status", "--porcelain", "--", *ALLOWED_PATHS, cwd=self.wt)
         if summary and changed:
             git("add", "-A", "--", *ALLOWED_PATHS, cwd=self.wt)
