@@ -1,4 +1,4 @@
-"""Play pypassant in the terminal: `pypassant play`.
+"""Play PyPassant in the terminal: `pypassant play`.
 
 Type moves in SAN (e4, Nf3, O-O, exd5, e8=Q) or UCI (e2e4). After each of its
 moves the engine says which rule chose it. Type `help` for commands.
@@ -20,9 +20,9 @@ HELP = """\
 commands:
   <move>   your move, in SAN (Nf3, exd5, O-O, e8=Q) or UCI (g1f3)
   moves    list your legal moves
-  hint     what pypassant would play in your place, and why
-  why      the full ranking behind pypassant's last move
-  undo     take back your last move (and pypassant's reply)
+  hint     what PyPassant would play in your place, and why
+  why      the full ranking behind PyPassant's last move
+  undo     take back your last move (and PyPassant's reply)
   flip     turn the board around
   fen      print the position as FEN
   pgn      print the game so far
@@ -105,7 +105,7 @@ def play(
             san = board.san(decision.move)
             board.push(decision.move)
             last_reply = (before, decision.move)
-            out(f"\npypassant plays {san}   ({decision.module}: {decision.reason})")
+            out(f"\nPyPassant plays {san}   ({decision.module}: {decision.reason})")
             show()
             continue
 
@@ -124,14 +124,14 @@ def play(
         elif command == "moves":
             out(" ".join(sorted(board.san(m) for m in board.legal_moves)))
         elif command == "hint":
-            out("pypassant would consider, in your place:")
+            out("PyPassant would consider, in your place:")
             out(describe_ranking(engine, board, top=3))
         elif command == "why":
             if last_reply is None:
-                out("pypassant hasn't moved yet.")
+                out("PyPassant hasn't moved yet.")
             else:
                 before, move = last_reply
-                out(f"why pypassant played {before.san(move)}:")
+                out(f"why PyPassant played {before.san(move)}:")
                 out(describe_ranking(engine, before))
         elif command == "undo":
             if len(board.move_stack) >= 2:
@@ -166,7 +166,7 @@ def play(
     if outcome and outcome.winner is None:
         out(f"\nDraw ({reason}). {result}")
     elif outcome:
-        winner = "You win" if outcome.winner == color else "pypassant wins"
+        winner = "You win" if outcome.winner == color else "PyPassant wins"
         out(f"\n{winner} by {reason}. {result}")
     return result
 

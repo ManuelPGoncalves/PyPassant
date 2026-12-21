@@ -1,7 +1,7 @@
 # The swarm
 
 A team of Claude agents (default: 10 × Claude Haiku 5.5 at `xhigh` effort) that grows
-pypassant's rulebook, one judged change at a time.
+PyPassant's rulebook, one judged change at a time.
 
 ```bash
 .venv/bin/python -m swarm run       # start (or resume); defaults below

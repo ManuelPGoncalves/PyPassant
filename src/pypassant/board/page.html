@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pypassant</title>
+<title>PyPassant</title>
 <link rel="icon" href="__ICON__">
 <style>
 :root {
@@ -388,7 +388,7 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
 
   <aside class="panel">
     <header class="brand">
-      <h1>pypassant</h1>
+      <h1>PyPassant</h1>
       <p id="tagline">A chess engine made of if statements. No search, no weights.</p>
     </header>
 
@@ -644,7 +644,7 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
       const toMove = !S.over && S.turn[0] === c;
       bar.className = 'player' + (toMove ? ' to-move' : '') + (toMove && !mine && thinking ? ' thinking' : '');
       const who = h('div', 'who');
-      who.append(h('span', 'name', mine ? 'You' : 'pypassant'));
+      who.append(h('span', 'name', mine ? 'You' : 'PyPassant'));
       who.append(h('span', 'sub', mine ? color : `${color} · ${S.rulebook.rules} rules, ${S.rulebook.ifs} if statements`));
       const caps = h('div', 'caps');
       const them = c === 'w' ? 'b' : 'w';
@@ -730,7 +730,7 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
     const body = $('why-body');
     body.textContent = '';
     if (hint) {
-      title.textContent = 'Hint: if pypassant were you';
+      title.textContent = 'Hint: if PyPassant were you';
       if (!hint.ranking.length) {
         body.append(h('p', 'empty', 'No rule has an idea here.'));
         return;
@@ -743,11 +743,11 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
     const why = S && S.why;
     if (!why) {
       body.append(h('p', 'empty', S && S.over
-        ? 'The game ended before pypassant moved.'
-        : 'Make a move. pypassant answers with the rule that chose its reply, every idea it weighed, and how each one scored.'));
+        ? 'The game ended before PyPassant moved.'
+        : 'Make a move. PyPassant answers with the rule that chose its reply, every idea it weighed, and how each one scored.'));
       return;
     }
-    body.append(chosen('pypassant played', why));
+    body.append(chosen('PyPassant played', why));
     if (why.ranking.length) body.append(rankList(why.ranking, ORANGE, SCORE_CAPTION));
   }
 
@@ -816,11 +816,11 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
   }
 
   function thinking() {
-    setStatus('pypassant is thinking…', 'thinking');
+    setStatus('PyPassant is thinking…', 'thinking');
     renderBars(true);
   }
 
-  // Show the states one after another: your move, then pypassant's reply.
+  // Show the states one after another: your move, then PyPassant's reply.
   async function run(states, animateFirst) {
     apply(states[0], animateFirst);
     for (const state of states.slice(1)) {
@@ -1111,7 +1111,7 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
       buildSquares();
       apply(states[0], false);
     })
-    .catch((err) => setStatus('Could not reach the pypassant server: ' + err.message, 'error'));
+    .catch((err) => setStatus('Could not reach the PyPassant server: ' + err.message, 'error'));
 })();
 </script>
 </body>

@@ -1,6 +1,6 @@
 # Calibration engines
 
-`bench/calibrate.py` rates pypassant against opponents of known strength. They are
+`bench/calibrate.py` rates PyPassant against opponents of known strength. They are
 built or downloaded here and are not committed (see `.gitignore`).
 
 **Stockfish** (GPL-3.0), played with `UCI_LimitStrength` at fixed `UCI_Elo` levels:

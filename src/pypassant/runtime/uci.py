@@ -53,8 +53,8 @@ def uci_loop(stdin=None) -> None:
             continue
         cmd, args = tokens[0], tokens[1:]
         if cmd == "uci":
-            _out(f"id name pypassant {__version__}")
-            _out("id author pypassant contributors")
+            _out(f"id name PyPassant {__version__}")
+            _out("id author the PyPassant swarm")
             _out("uciok")
         elif cmd == "isready":
             if engine is None:

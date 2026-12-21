@@ -55,5 +55,5 @@ def test_engine_replies_and_undo_works():
     )
     text = "\n".join(output)
     assert result == "*"
-    assert "pypassant plays" in text
-    assert "why pypassant played" in text
+    assert "PyPassant plays" in text
+    assert "why PyPassant played" in text

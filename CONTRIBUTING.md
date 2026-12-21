@@ -1,6 +1,6 @@
 # Contributing
 
-pypassant is an experiment: how far can a swarm of agents get at chess with nothing but
+PyPassant is an experiment: how far can a swarm of agents get at chess with nothing but
 rules? To keep the answer honest, only the swarm writes the rulebook
 (`src/pypassant/modules/` and `src/pypassant/knowledge/`).
 

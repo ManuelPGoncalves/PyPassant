@@ -1,1 +1,1 @@
-"""`pypassant board`: play pypassant on a chess board in your browser."""
+"""`pypassant board`: play PyPassant on a chess board in your browser."""

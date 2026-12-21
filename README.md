@@ -14,7 +14,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/board-dark.png">
-  <img alt="The pypassant board in a browser. pypassant has just taken a hanging knight with exf3. The side panel says the move was chosen by the win_material rule, lists the other ideas it weighed with their scores, and breaks the winning score of 253 into its parts: 20 from the rule, plus 320 for the knight, minus 100 for the pawn left hanging on f3, plus 13 because two other rules agreed." src="docs/img/board-light.png">
+  <img alt="The PyPassant board in a browser. PyPassant has just taken a hanging knight with exf3. The side panel says the move was chosen by the win_material rule, lists the other ideas it weighed with their scores, and breaks the winning score of 253 into its parts: 20 from the rule, plus 320 for the knight, minus 100 for the pawn left hanging on f3, plus 13 because two other rules agreed." src="docs/img/board-light.png">
 </picture>
 
 <p align="center"><i>Every move comes with the rule that chose it, the other ideas it weighed, and how
@@ -29,11 +29,11 @@ pypassant board        # opens a chess board in your browser
 
 You've seen the meme: someone tries to program chess as a giant if/else chain, and
 everyone laughs, because there are more possible chess games than atoms in the
-universe. pypassant takes the joke seriously. **How far can readable rules get you?**
+universe. PyPassant takes the joke seriously. **How far can readable rules get you?**
 
 The idea comes from Hugging Face's [PyBot](https://github.com/huggingface/pybot), a
 chatbot with "no weights, no training, just if-else branches, regex patterns and lookup
-tables", written by a swarm of agents. pypassant does the same for chess. We wrote a
+tables", written by a swarm of agents. PyPassant does the same for chess. We wrote a
 small seed rulebook by hand. A swarm of Claude agents grows it, and a change is merged
 only if it **wins more games** than the rulebook it replaces.
 
@@ -134,7 +134,7 @@ Merges land on a `swarm/main` branch, and merging that into `main` is a human de
 
 ## Fork it
 
-pypassant is an experiment, so only the swarm writes its rulebook: hand-written rules
+PyPassant is an experiment, so only the swarm writes its rulebook: hand-written rules
 are not merged here. Everything else is yours to take.
 
 - **Run your own swarm** on your own API key (above). Change the lanes, the prompts or
@@ -161,7 +161,7 @@ pypassant                        # a UCI engine, for any chess GUI
 ```
 
 `pypassant board` runs a small server on your own computer, on 127.0.0.1 only, and
-opens the board in your browser. Drag or click to move. `Hint` shows what pypassant
+opens the board in your browser. Drag or click to move. `Hint` shows what PyPassant
 would play in your place. Options: `--color black`, `--fen "<FEN>"`, `--port`,
 `--no-browser`.
 
@@ -199,7 +199,7 @@ python bench/referee.py pypassant@../candidate pypassant --sprt --pairs 3000
 python bench/referee.py pypassant "uci:stockfish" --pairs 50   # any UCI engine works
 ```
 
-pypassant is deterministic, so the same opening always produces the same game. Every
+PyPassant is deterministic, so the same opening always produces the same game. Every
 pair therefore gets its own opening from [`bench/openings/balanced.txt`](bench/openings/):
 10,000 level positions, made by [`generate.py`](bench/openings/generate.py) from random
 sensible moves with equal material and nothing hanging. A close call takes about 3,000

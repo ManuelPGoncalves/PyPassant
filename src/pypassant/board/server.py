@@ -1,4 +1,4 @@
-"""Play pypassant on a chess board in your browser: `pypassant board`.
+"""Play PyPassant on a chess board in your browser: `pypassant board`.
 
 Starts a small web server on this computer (127.0.0.1 only) and opens the board
 in your browser. Move by dragging or clicking. After each reply the page shows

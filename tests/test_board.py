@@ -138,7 +138,7 @@ def _request(port, method, path, body=None, host=None):
 
 def test_server_plays_a_game(server):
     status, html = _request(server, "GET", "/")
-    assert status == 200 and b"pypassant" in html
+    assert status == 200 and b"PyPassant" in html
 
     status, data = _request(server, "GET", "/api/state")
     assert status == 200 and json.loads(data)["states"][0]["you"] == "white"

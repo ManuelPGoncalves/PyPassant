@@ -1,4 +1,4 @@
-"""One game against pypassant, as the browser board sees it.
+"""One game against PyPassant, as the browser board sees it.
 
 The server keeps the only copy of the game: the page sends moves and draws
 whatever state comes back, so all the chess rules live in python-chess.
@@ -118,7 +118,7 @@ class Game:
     # -- requests -------------------------------------------------------------
 
     def new(self, color: str = "white") -> list[dict]:
-        """Start over. Returns the states to show: the start, then pypassant's
+        """Start over. Returns the states to show: the start, then PyPassant's
         first move if it has the first move."""
         if color not in ("white", "black"):
             raise GameError("color must be white or black")
@@ -131,17 +131,17 @@ class Game:
         self.you = chess.WHITE if color == "white" else chess.BLACK
         self.board = board
         self.start = board.copy(stack=False)
-        #: One entry per move played: pypassant's explanation, or None for your moves.
+        #: One entry per move played: PyPassant's explanation, or None for your moves.
         self.notes: list[dict | None] = []
         return self._advance()
 
     def move(self, text: str) -> list[dict]:
         """Play your move (SAN or UCI). Returns the position after it, then after
-        pypassant's reply (unless your move ended the game)."""
+        PyPassant's reply (unless your move ended the game)."""
         if self.over:
             raise GameError("the game is over: start a new one")
         if self.board.turn != self.you:
-            raise GameError("it's pypassant's turn")
+            raise GameError("it's PyPassant's turn")
         move = parse_move(self.board, str(text))
         if move is None:
             raise GameError(f"{text} isn't a legal move here")
@@ -150,7 +150,7 @@ class Game:
         return self._advance()
 
     def undo(self) -> list[dict]:
-        """Take back your last move and pypassant's reply to it."""
+        """Take back your last move and PyPassant's reply to it."""
         plies = self._undo_plies()
         if not plies:
             raise GameError("nothing to undo")
@@ -160,7 +160,7 @@ class Game:
         return [self.state()]
 
     def hint(self) -> dict:
-        """What pypassant would play in your place, and what else it weighed."""
+        """What PyPassant would play in your place, and what else it weighed."""
         if self.over or self.board.turn != self.you:
             raise GameError("hints are for your turn")
         return {"ranking": ranking(self.engine, self.board)}
@@ -190,7 +190,7 @@ class Game:
         return states
 
     def _undo_plies(self) -> int:
-        # Your turn: take back pypassant's reply and your move. pypassant's turn
+        # Your turn: take back PyPassant's reply and your move. PyPassant's turn
         # can only mean your move ended the game: take back just that move.
         plies = 2 if self.board.turn == self.you else 1
         return plies if len(self.board.move_stack) >= plies else 0
@@ -234,20 +234,20 @@ class Game:
         if outcome is not None:
             if outcome.winner is None:
                 return f"Draw by {_DRAWS.get(outcome.termination, 'agreement')}."
-            who = "You win" if outcome.winner == self.you else "pypassant wins"
+            who = "You win" if outcome.winner == self.you else "PyPassant wins"
             if outcome.termination == chess.Termination.CHECKMATE:
                 return f"Checkmate. {who}."
             return f"{who} ({outcome.termination.name.replace('_', ' ').lower()})."
         if yours:
             return "Your move. You're in check." if self.board.is_check() else "Your move."
-        return "pypassant is thinking…"
+        return "PyPassant is thinking…"
 
     def _pgn(self, outcome: chess.Outcome | None) -> str:
         game = chess.pgn.Game.from_board(self.board)
-        game.headers["Event"] = "pypassant board"
+        game.headers["Event"] = "PyPassant board"
         game.headers["Site"] = "local"
         game.headers["Date"] = datetime.date.today().strftime("%Y.%m.%d")
-        game.headers["White"] = "You" if self.you == chess.WHITE else "pypassant"
-        game.headers["Black"] = "pypassant" if self.you == chess.WHITE else "You"
+        game.headers["White"] = "You" if self.you == chess.WHITE else "PyPassant"
+        game.headers["Black"] = "PyPassant" if self.you == chess.WHITE else "You"
         game.headers["Result"] = outcome.result() if outcome else "*"
         return str(game)
