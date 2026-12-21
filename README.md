@@ -1,4 +1,4 @@
-<h1 align="center">pypassant</h1>
+<h1 align="center">PyPassant</h1>
 
 <p align="center">
   <b>A chess engine made of if statements, written by a swarm of AI agents.</b><br>
