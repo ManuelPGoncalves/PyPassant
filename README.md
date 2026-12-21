@@ -1,211 +1,229 @@
-# pypassant
+<h1 align="center">pypassant</h1>
 
-**A chess engine made of if statements, written by a swarm of AI agents.**
-No search tree. No neural network. No weights. Just rules you can read, like
-*"if a capture wins material after all the trades, take it."*
+<p align="center">
+  <b>A chess engine made of if statements, written by a swarm of AI agents.</b><br>
+  No search. No neural network. No weights. Just rules you can read, like<br>
+  <i>"if a capture wins material after all the trades, take it."</i>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ManuelPGoncalves/pypassant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ManuelPGoncalves/pypassant/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-257de0">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-257de0">
+</p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg">
-  <img alt="Strength against rulebook size: each merged change adds a few if statements and some Elo over the hand-written seed rulebook" src="docs/img/hero-light.svg" width="720">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/board-dark.png">
+  <img alt="The pypassant board in a browser. pypassant has just taken a hanging knight with exf3. The side panel says the move was chosen by the win_material rule, lists the other ideas it weighed with their scores, and breaks the winning score of 253 into its parts: 20 from the rule, plus 320 for the knight, minus 100 for the pawn left hanging on f3, plus 13 because two other rules agreed." src="docs/img/board-light.png">
 </picture>
 
-You've seen the meme: someone tries to program chess with a giant if/else chain, and
-everyone laughs because there are 10^120 possible games. pypassant takes the joke
-seriously. **How far can readable rules get you?**
+<p align="center"><i>Every move comes with the rule that chose it, the other ideas it weighed, and how
+each one scored. Click a rule's name to read its code.</i></p>
+
+```bash
+pip install git+https://github.com/ManuelPGoncalves/pypassant
+pypassant board        # opens a chess board in your browser
+```
+
+## The idea
+
+You've seen the meme: someone tries to program chess as a giant if/else chain, and
+everyone laughs, because there are more possible chess games than atoms in the
+universe. pypassant takes the joke seriously. **How far can readable rules get you?**
 
 The idea comes from Hugging Face's [PyBot](https://github.com/huggingface/pybot), a
 chatbot with "no weights, no training, just if-else branches, regex patterns and lookup
-tables", written by a swarm of agents. pypassant applies the same approach to chess. We
-wrote a small seed rulebook by hand. A swarm of Claude agents grows it, and a change is
-merged only if it **wins more games** than the current rulebook.
+tables", written by a swarm of agents. pypassant does the same for chess. We wrote a
+small seed rulebook by hand. A swarm of Claude agents grows it, and a change is merged
+only if it **wins more games** than the rulebook it replaces.
 
-Every move comes with the rule that chose it:
+## How strong is it?
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/climb-dark.svg">
+  <img alt="Estimated rating per generation: from about 1020 for the hand-written seed to about 1170 after 13 merged changes, crossing the Maia 1100 line along the way." src="docs/img/climb-light.svg" width="720">
+</picture>
+
+In its first 1¾ hours the swarm merged 13 changes, and the rating went from about
+**1020 to about 1170**. The scale is Maia's: [Maia](https://github.com/CSSLab/maia-chess)
+bots are neural networks trained to play like Lichess players of a given rating, so
+"1200" means "about as strong as Maia 1200", which is roughly a 1200 Lichess player.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/scorecard-dark.svg">
+  <img alt="Score against each opponent over 500 games, seed then generation 13: random mover 99.9% then 99.9%, greedy capturer 99.8% then 99.8%, Maia 1100 31.2% then 50.5%, Stockfish 1320 18.2% then 47.3%, Maia 1300 23.3% then 39.6%, Maia 1500 18.9% then 34%, Stockfish 1500 8.9% then 23.3%, Maia 1700 15.5% then 27.8%, Maia 1900 13.4% then 31.8%, Stockfish 1700 4.1% then 14%, Stockfish 2000 8.6% (generation 13 only)." src="docs/img/scorecard-light.svg" width="720">
+</picture>
+
+It wins 499 of 500 games against a random mover and against a greedy capturer. Over
+500 games it now plays Maia 1100 to an even score (50.5%, up from 31% for the seed), and
+Stockfish at its weakest setting (1320) too: 47%, inside the margin of error. Everything
+stronger still wins, but it scores better against every opponent than the seed did. Over the same 13 changes, the 5,000 hidden Lichess puzzles it solves
+(first move) went from 41% to 56%, and the fork puzzles from 23% to 70%. The agents
+never see these puzzles or matches.
+
+These are estimates from fast games against bots, not people. A Lichess bot account,
+for a rating against real players, is next.
+
+## How it picks a move
+
+1. **Every rule suggests moves.** A rule is one small Python file in
+   [`src/pypassant/modules/`](src/pypassant/modules/). Here is the seed's opening rule,
+   simplified:
+
+   ```python
+   if move_number <= 15:
+       if move castles:                          suggest it, 45 points, "castles"
+       elif a knight leaves home for c3 or f3:   suggest it, 30 points, "develops a knight"
+       elif a bishop leaves home:                suggest it, 25 points, "develops a bishop"
+   ```
+
+2. **The arbiter scores each suggestion:** the rule's points, plus the material it
+   captures, minus anything it leaves hanging, plus the points of other rules that
+   suggest the same move. Checkmate beats everything.
+3. **The highest score is played.** If no rule has an idea, a fallback plays the
+   quietest safe move.
+
+In the screenshot above, after 1.e4 d5 2.Nf3 dxe4 3.Bc4, white's knight on f3 is
+hanging:
+
+| Move | Suggested by | Rule's points | Captures | Left hanging | Other rules agree | Score |
+| ---- | ------------ | ------------- | -------- | ------------ | ----------------- | ----- |
+| **exf3** | `win_material` | 20 | +320 (knight) | −100 (pawn on f3) | +13 | **253** |
+| Be6 | `develop_and_castle` | 25 | | | +29 | 54 |
+| Nf6 | `develop_and_castle` | 30 | | | +10 | 40 |
+
+The rules of the experiment, enforced by the runtime and a lint test:
+
+- **One move of lookahead, never more.** A rule may look at the board after its own
+  move, but never at the opponent's replies. It can ask "is this piece attacked?" but
+  not "what would they play?".
+- **Static questions only:** attacks, pins, checks, material, and who wins the trades on
+  one square.
+- **No weights, no engines, no network.** Data tables, such as opening lines, are fine
+  if they are plain Python in the repo.
+
+## How the swarm grows it
+
+Ten Claude Haiku 5.5 agents each own a lane: **tactics**, **defense**, **endgames**,
+**positional** play, the **arbiter**, and a **steward** who removes rules that don't
+pull their weight. In each session an agent reads the games its last change lost,
+writes **one** small rule, tests it, and submits it.
+
+A **judge** outside the agents' reach plays the change against the current rulebook,
+game pair after game pair (same opening, colors swapped), until a sequential
+probability ratio test (SPRT, the method Stockfish's [Fishtest](https://tests.stockfishchess.org/)
+uses) decides. There is no review and no voting: games decide.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/lanes-dark.svg">
+  <img alt="Submissions per lane, merged and rejected. 13 of 37 changes were merged." src="docs/img/lanes-light.svg" width="720">
+</picture>
+
+Run it yourself with your own Anthropic API key. An agent session cost about $0.08 in
+the first run, so a full 8-hour run of up to 400 sessions costs tens of dollars.
+
+```bash
+export ANTHROPIC_API_KEY=...
+python -m swarm run --api-key --detach   # 10 agents, up to 8 hours, in the background
+python -m swarm status                   # every agent, the judge, and the scoreboard
+python -m swarm stop
 ```
-$ pypassant explain "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
 
-   score  move     module               reason
- 1001020  Qxf7#    mate_in_one          Qxf7# is checkmate  [checkmate, agreed by 1 more (+20)]
-     146  Bxf7+    win_material         Bxf7+ wins the pawn (+100)  [+100 material, agreed by 2 more (+26)]
-       0  Qe2      safe_fallback        Qe2: no rule fired, safest quiet move
-     ...
-plays Qxf7# (chosen-by mate_in_one: Qxf7# is checkmate)
-```
+Merges land on a `swarm/main` branch, and merging that into `main` is a human decision.
+[`swarm/README.md`](swarm/README.md) covers the options, the agents' sandbox and its limits.
+
+## Fork it
+
+pypassant is an experiment, so only the swarm writes its rulebook: hand-written rules
+are not merged here. Everything else is yours to take.
+
+- **Run your own swarm** on your own API key (above). Change the lanes, the prompts or
+  the model, and see how far your agents get.
+- **Write rules by hand** in your fork. [docs/writing-rules.md](docs/writing-rules.md)
+  walks through a complete one in about ten minutes, and `make sprt` tells you whether
+  it wins games.
+- **Build a different engine.** Swap the rulebook for yours and keep the board, the
+  referee and the swarm.
+
+Found a bug in the board, the CLI or the benchmarks?
+[Open an issue](../../issues/new?template=bug_report.yml). See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Play it
 
 ```bash
-git clone <this repo> && cd pypassant
-make install                          # creates .venv and installs pypassant
+pip install git+https://github.com/ManuelPGoncalves/pypassant
 
-.venv/bin/pypassant play              # a game in your terminal (you are white)
-.venv/bin/pypassant play --color black
-.venv/bin/pypassant explain "<FEN>"   # what would it play here, and why?
+pypassant board                  # a chess board in your browser
+pypassant play                   # a game in your terminal
+pypassant explain "<FEN>"        # what would it play here, and why?
+pypassant                        # a UCI engine, for any chess GUI
 ```
 
-Type moves as `e4`, `Nf3`, `O-O` or `e2e4`. After each reply the engine names the rule
-behind it (`pypassant plays d5   (opening_book: d5 is book)`). During a game, `why`
-shows every move it considered, `hint` suggests a move for you, and `undo`, `flip`,
-`fen`, `pgn`, `resign` and `quit` do what they say.
+`pypassant board` runs a small server on your own computer, on 127.0.0.1 only, and
+opens the board in your browser. Drag or click to move. `Hint` shows what pypassant
+would play in your place. Options: `--color black`, `--fen "<FEN>"`, `--port`,
+`--no-browser`.
 
-pypassant also speaks UCI. Add `.venv/bin/pypassant` as an engine in
-[Cute Chess](https://cutechess.com/), [En Croissant](https://encroissant.org/) or Arena,
-and its engine output shows the rule behind each move.
+In the terminal, type moves as `e4`, `Nf3`, `O-O` or `e2e4`. `why`, `hint`, `undo`,
+`flip`, `fen`, `pgn`, `resign` and `quit` do what they say.
 
-## Results so far
+As a UCI engine, add `pypassant` to [Cute Chess](https://cutechess.com/),
+[En Croissant](https://encroissant.org/) or Arena. Its engine output names the rule
+behind each move.
 
-From the first two swarm runs on 2026-12-20: about 1¾ hours, 63 agent sessions and
-37 judged changes, of which 13 merged. `make plots` redraws the charts.
+To work on the code, clone the repo and run `make install`: it creates `.venv` with
+everything the tests need.
 
-|                                       | Seed (hand-written) | Generation 13 (swarm) |
-| ------------------------------------- | ------------------- | --------------------- |
-| If statements                         | 52                  | 106                   |
-| Rule modules                          | 10                  | 18                    |
-| Elo vs. the seed rulebook (95% CI)    | 0                   | **+238** (+204, +277) |
-| Hidden Lichess puzzles, first move    | 41.3%               | **56.2%**             |
-| ...forks                              | 23.2%               | 69.5%                 |
-| ...mate in 2                          | 28.3%               | 39.3%                 |
-| Score vs. Maia 1100 (100 games)       | 28%                 | **55%**               |
-| Score vs. Stockfish at 1320 (100 games) | 17.5%             | **46.5%**             |
-
-"Elo vs. the seed" comes from 200 game pairs against the seed rulebook. The agents
-never see the puzzles or these matches. A generation is one merged change.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/progress-dark.svg">
-  <img alt="Elo vs the seed rulebook and hidden puzzle accuracy, per generation" src="docs/img/progress-light.svg" width="720">
-</picture>
-
-### How strong is it?
-
-We played both rulebooks against two ladders of rated opponents, 100 games per
-opponent ([`bench/calibrate.py`](bench/calibrate.py)):
-
-- **[Maia](https://github.com/CSSLab/maia-chess)**, neural networks trained to play like Lichess
-  players of a given rating, run without search. Generation 13 beats Maia 1100 (55%)
-  and loses to Maia 1300 (41%): about **1200 on Maia's scale**. The seed rulebook
-  scored 28% against Maia 1100: about 1000.
-- **Stockfish** at its weakest strength setting, `UCI_Elo` 1320: generation 13 scored
-  46.5% and the seed 17.5%. That puts them at about **1300** and 1050 on Stockfish's own
-  scale, which is not a human scale.
-
-So the swarm's first 1¾ hours added roughly 200–250 rating points, which agrees with
-the +238 Elo measured directly against the seed. Treat these as estimates: matches of
-100 fast games, against bots rather than people, and each Maia plays somewhat closer
-to the middle than the rating on its label. A Lichess bot account is next, for a
-rating against real players.
-
-## How the engine works
-
-1. **Modules propose, the arbiter picks.** Each file in
-   [`src/pypassant/modules/`](src/pypassant/modules/) is a family of if/else rules. It looks
-   at the position and proposes moves, each with a priority and a plain-English reason.
-   [`arbiter.py`](src/pypassant/modules/arbiter.py) scores the proposals and picks one.
-2. **One move of lookahead, never more.** A rule may look at the position after *its own*
-   candidate move. It can never see the opponent's replies: on that position, `after()`
-   and `legal_moves` raise `LookaheadError`.
-3. **Static questions only.** Rules may ask what is attacked, pinned, in check or
-   checkmated, count material, and use static exchange evaluation (who wins the trades on
-   one square).
-4. **No weights, no engines, no network, no files.** Data tables (opening lines, piece
-   values) are fine if they are plain Python in the repo.
-5. **The runtime is off-limits.** [`src/pypassant/runtime/`](src/pypassant/runtime/)
-   enforces these rules, and a lint test ([`tests/test_rules.py`](tests/test_rules.py))
-   rejects code that builds its own board, moves pieces, imports engines, or touches
-   private attributes.
-
-## How the swarm works
-
-Ten Claude Haiku 5.5 agents work in lanes, PyBot-style: **tactics**, **defense**,
-**endgames**, **positional** play, the **arbiter**, and a **steward** who removes rules
-that don't pull their weight. Each agent has its own git worktree. In each session it:
-
-1. reads its notes and the verdict on its last change, including games it lost;
-2. hunts for a weakness with practice puzzles (a different set from the hidden one);
-3. writes **one** small rule and runs the tests and a quick match;
-4. submits it to the judge.
-
-The **judge** runs outside the agents' reach and checks each change in order, cheapest
-check first: does it merge cleanly, do the tests pass, is it fast enough, does it beat a
-random mover, and finally does it win more games than the current rulebook? That last
-check is a sequential probability ratio test (SPRT), the method Stockfish's Fishtest uses,
-played over up to 3,000 games from varied openings. There is no peer review and no
-voting: games decide. Agents with a change in the queue sleep until its verdict arrives.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/lanes-dark.svg">
-  <img alt="Merged and rejected submissions per lane" src="docs/img/lanes-light.svg" width="720">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/gates-dark.svg">
-  <img alt="Which of the judge's checks stopped the rejected submissions" src="docs/img/gates-light.svg" width="720">
-</picture>
-
-### Run the swarm yourself
-
-The swarm drives the [Claude Code](https://claude.com/claude-code) CLI. Bring your own
-Anthropic API key. In our first run an agent session cost about $0.08 at Haiku 5.5
-prices, so a full run of up to 400 sessions costs tens of dollars, not hundreds.
-`swarm status` shows the running total.
-
-```bash
-export ANTHROPIC_API_KEY=...
-.venv/bin/python -m swarm run --api-key --detach   # 10 agents, up to 8 hours, in the background
-.venv/bin/python -m swarm status                   # every agent, the judge, and the scoreboard
-.venv/bin/python -m swarm stop
-make plots                                         # redraw the charts above (needs .[plots])
-```
-
-The run stops after 8 hours, after 25 rejections in a row, or after 400 agent sessions,
-whichever comes first. Merges land on a `swarm/main` branch; merging that into `main` is
-a human decision. [`swarm/README.md`](swarm/README.md) covers the options, the agents'
-sandbox and its limits.
+## Benchmarks in detail
 
 <details>
-<summary><b>Benchmarks and the referee, in detail</b></summary>
+<summary><b>Tests, the referee and the calibration</b></summary>
 
 ```bash
-make test     # unit tests, tactics, UCI, rules lint, legality on 300 random positions
-make bench    # 100 game pairs vs. each anchor + 5,000 puzzles + if count -> bench/results/
-make ifs      # count the if statements in the rulebook
-.venv/bin/python bench/calibrate.py   # rate it against Maia and Stockfish (see bench/engines/)
+make test     # unit tests, tactics, UCI, the rules lint, legality on random positions
+make sprt     # does your working tree beat main?
+make bench    # 100 game pairs vs. each simple anchor + 5,000 puzzles + if count
+make ratings  # rate every swarm generation against Maia (needs bench/engines/)
+make plots    # redraw the README charts (needs .[plots])
+python bench/calibrate.py   # play the whole Maia and Stockfish ladder
 ```
 
 [`bench/referee.py`](bench/referee.py) is the trusted referee, and it owns the board. It
-plays **game pairs** (the same opening twice with colors swapped) between any two UCI
+plays **game pairs** (the same opening twice, colors swapped) between any two UCI
 engines. An illegal move, a crash or a move slower than 2 seconds loses the game. It
 reports Elo with a 95% confidence interval and can run a **pentanomial SPRT**:
 
 ```bash
-# Is the candidate better? (H0: +0 Elo, H1: +10 Elo, 5% error rates)
-.venv/bin/python bench/referee.py pypassant@../candidate pypassant --sprt --pairs 3000
-# Any UCI engine works:
-.venv/bin/python bench/referee.py pypassant "uci:stockfish" --pairs 50
+python bench/referee.py pypassant@../candidate pypassant --sprt --pairs 3000
+python bench/referee.py pypassant "uci:stockfish" --pairs 50   # any UCI engine works
 ```
 
 pypassant is deterministic, so the same opening always produces the same game. Every
-pair therefore gets its own opening from [`bench/openings/balanced.txt`](bench/openings/),
-which holds 10,000 level positions made by [`generate.py`](bench/openings/generate.py):
-random sensible moves, equal material, nothing hanging. The referee refuses to reuse an
-opening, because a replayed game adds no information and would make the statistics look
-stronger than they are. A close call takes about 3,000 games, roughly 10 minutes on 8 cores.
+pair therefore gets its own opening from [`bench/openings/balanced.txt`](bench/openings/):
+10,000 level positions, made by [`generate.py`](bench/openings/generate.py) from random
+sensible moves with equal material and nothing hanging. A close call takes about 3,000
+games, roughly 10 minutes on 8 cores.
 
-The seed rulebook against the two simple anchors, over 200 games each: 200 wins against
-a random mover, and 199 wins and 1 loss against a greedy capturer. The one loss shows what
-rules without lookahead can't see: the engine let a knight deliver mate, because it never
-looks at the opponent's replies. Teaching it patterns like that is the swarm's job.
+**The ratings.** [`bench/calibrate.py`](bench/calibrate.py) plays a ladder of rated
+opponents: Maia 1100 to 1900, run without search (one network evaluation per move), and
+Stockfish with `UCI_LimitStrength` from 1320 to 2000. Stockfish's `UCI_Elo` is an
+engine scale, not a human one. Ladders are compressed (Maia 1900 is not really 800
+points stronger than Maia 1100), so lopsided matches overstate a rating. Each estimate
+therefore uses only the two matches closest to 50%.
+[`bench/rate_generations.py`](bench/rate_generations.py) rates every generation against
+Maia 1100 and 1300 from the same openings, for the chart at the top. The engines are
+built from source: see [`bench/engines/README.md`](bench/engines/README.md).
 
 </details>
 
 ## Roadmap
 
-- **More swarm runs**, until the curve flattens, lowering the judge's bar as gains get
-  smaller. Then a swarm-size comparison: 1 vs. 4 vs. 10 agents on the same budget.
+- **Play in the browser, no install:** the engine is pure Python, so it can run in a web
+  page.
 - **A Lichess bot** you can challenge, for a rating against real players.
-- **Launch.** A browser demo that shows the rule behind every move, a public results
-  page, and a write-up. The result is worth publishing whether the curve keeps climbing or
-  flattens out.
+- **More swarm runs**, until the curve flattens, and a comparison of swarms: Haiku vs.
+  Sonnet agents, and 1 vs. 4 vs. 10 agents on the same budget.
 
 ## Prior art
 
@@ -216,18 +234,20 @@ looks at the opponent's replies. Teaching it patterns like that is the swarm's j
   ours. Its engine searches; ours does not.
 - **PARADISE** (Wilkins, 1979–82): about 200 production rules for chess tactics. It still
   used search to confirm its ideas.
-- **Grandmaster-Level Chess Without Search** (DeepMind, 2024): no search, but 270M trained
-  parameters.
+- **Grandmaster-Level Chess Without Search** (DeepMind, 2024): no search, but 270 million
+  trained parameters.
 
-As far as we know, nobody has yet built a pure rulebook (no search, no weights) grown by
-an agent swarm and measured as it grows. If you know of one, please open an issue.
+As far as we know, nobody had built a pure rulebook (no search, no weights) grown by an
+agent swarm and measured as it grows. If you know of one, please open an issue.
 
 ## Credits
 
 Puzzles: samples of the [Lichess puzzle database](https://database.lichess.org/#puzzles)
-(CC0). Board logic: [python-chess](https://github.com/niklasf/python-chess). Rules after
-the seed were written by Claude Haiku 5.5 agents; each merge commit names the agent.
+(CC0). Board logic and piece drawings: [python-chess](https://github.com/niklasf/python-chess).
+Rating anchors: [Maia](https://github.com/CSSLab/maia-chess) and
+[Stockfish](https://stockfishchess.org/). Rules after the seed were written by Claude
+Haiku 5.5 agents; each merge commit names its agent.
 
 ## License
 
-MIT
+[MIT](LICENSE)

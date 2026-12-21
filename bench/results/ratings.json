@@ -1,0 +1,192 @@
+{
+ "scale": "Lichess (human)",
+ "anchors": [
+  "maia-1100",
+  "maia-1300"
+ ],
+ "games_per_anchor": 500,
+ "generations": [
+  {
+   "gen": 0,
+   "commit": "9424d8aead",
+   "lane": "",
+   "summary": "seed rulebook",
+   "ifs": 52,
+   "rating": 1022,
+   "plus_minus_95": 21,
+   "scores": {
+    "maia-1100": 0.312,
+    "maia-1300": 0.233
+   }
+  },
+  {
+   "gen": 1,
+   "commit": "22dbc024a7",
+   "lane": "positional",
+   "summary": "Add `piece_activity` rule: knights, bishops and rooks get +2 per extra square they can reach (capped at +10). Tests are unverified: Bash was denied this session.",
+   "ifs": 55,
+   "rating": 1034,
+   "plus_minus_95": 21,
+   "scores": {
+    "maia-1100": 0.339,
+    "maia-1300": 0.236
+   }
+  },
+  {
+   "gen": 2,
+   "commit": "7d2f81a21c",
+   "lane": "tactics",
+   "summary": "add `forks.py`, a rule that plays a move attacking two enemy pieces we can win, or a check that also attacks a piece. Not run: `make test`, practice puzzles, and quickmatch.",
+   "ifs": 61,
+   "rating": 1051,
+   "plus_minus_95": 21,
+   "scores": {
+    "maia-1100": 0.342,
+    "maia-1300": 0.263
+   }
+  },
+  {
+   "gen": 3,
+   "commit": "2ae3f80f06",
+   "lane": "endgames",
+   "summary": "adds `king_activity.py`, a small endgame rule that walks our king toward passed pawns (or the center in pawn and rook endings with no queens). Nothing was run: Bash was denied partway through the session, so `make test` and the puzzles still need a run.",
+   "ifs": 69,
+   "rating": 1057,
+   "plus_minus_95": 20,
+   "scores": {
+    "maia-1100": 0.336,
+    "maia-1300": 0.277
+   }
+  },
+  {
+   "gen": 4,
+   "commit": "11a30778e6",
+   "lane": "positional",
+   "summary": "Add `mobility.py`, a quiet-move nudge that rewards net gain in squares attacked by knights, bishops and rooks (ours minus theirs), capped at 8.",
+   "ifs": 71,
+   "rating": 1051,
+   "plus_minus_95": 21,
+   "scores": {
+    "maia-1100": 0.352,
+    "maia-1300": 0.265
+   }
+  },
+  {
+   "gen": 5,
+   "commit": "4a002cd34e",
+   "lane": "defense",
+   "summary": "Add `mate_guard.py`, a static check that gives safe moves a large bonus whenever some move would let the opponent mate in one.",
+   "ifs": 89,
+   "rating": 1101,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.431,
+    "maia-1300": 0.305
+   }
+  },
+  {
+   "gen": 6,
+   "commit": "11bf0c53d8",
+   "lane": "steward",
+   "summary": "Remove the `promote` rule (its flat +50 double-counted the arbiter's promotion credit); neutral on 5,000 practice puzzles and cuts 1 if-statement and 8 lines.",
+   "ifs": 88,
+   "rating": 1101,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.431,
+    "maia-1300": 0.305
+   }
+  },
+  {
+   "gen": 7,
+   "commit": "dfb99e8656",
+   "lane": "tactics",
+   "summary": "add `pins.py`, a rule that plays a move attacking an enemy piece pinned to the king or to a more valuable piece, when that piece was not winnable before the move (priority 6 + gain // 8).",
+   "ifs": 97,
+   "rating": 1108,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.431,
+    "maia-1300": 0.31
+   }
+  },
+  {
+   "gen": 8,
+   "commit": "9b01bbdf11",
+   "lane": "steward",
+   "summary": "Remove the `escape_threat` rule. Its +10 tie-breaker hurts puzzle play, and the arbiter's risk check already rewards saving moves; 84 ifs (was 88) and 29 fewer lines.",
+   "ifs": 93,
+   "rating": 1105,
+   "plus_minus_95": 20,
+   "scores": {
+    "maia-1100": 0.443,
+    "maia-1300": 0.311
+   }
+  },
+  {
+   "gen": 9,
+   "commit": "dab2ad9558",
+   "lane": "steward",
+   "summary": "Stop `passed_pawns` from skipping promotions (deleted the stale `if move.promotion: continue`, -1 if, -2 lines)",
+   "ifs": 92,
+   "rating": 1106,
+   "plus_minus_95": 20,
+   "scores": {
+    "maia-1100": 0.444,
+    "maia-1300": 0.311
+   }
+  },
+  {
+   "gen": 10,
+   "commit": "76fa61a843",
+   "lane": "arbiter",
+   "summary": "arbiter adds multi-module agreement: a move proposed by several non-silent modules gets each other module's priority added to its score.",
+   "ifs": 95,
+   "rating": 1116,
+   "plus_minus_95": 18,
+   "scores": {
+    "maia-1100": 0.435,
+    "maia-1300": 0.345
+   }
+  },
+  {
+   "gen": 11,
+   "commit": "43a88b7efb",
+   "lane": "defense",
+   "summary": "add `promotion_guard.py`, a mate-guard-style check that gives a bonus (1500) to moves that stop an opponent pawn from promoting on its next move, which the arbiter cannot see.",
+   "ifs": 102,
+   "rating": 1123,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.443,
+    "maia-1300": 0.353
+   }
+  },
+  {
+   "gen": 12,
+   "commit": "e0de44eb3b",
+   "lane": "tactics",
+   "summary": "add `new_threat.py`, a rule that plays a move making an enemy piece winnable when it was not winnable before (priority 2 + gain // 16). It covers a single new attacker, removing a defender, and unmasking a slider.",
+   "ifs": 107,
+   "rating": 1166,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.505,
+    "maia-1300": 0.396
+   }
+  },
+  {
+   "gen": 13,
+   "commit": "37e128437a",
+   "lane": "steward",
+   "summary": "king_activity` tidy-up, behaviour-identical: dropped an always-true rank check and merged the queen test into an `elif` (-1 if, -4 lines, 57 to 53).",
+   "ifs": 106,
+   "rating": 1166,
+   "plus_minus_95": 19,
+   "scores": {
+    "maia-1100": 0.505,
+    "maia-1300": 0.396
+   }
+  }
+ ]
+}

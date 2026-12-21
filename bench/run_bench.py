@@ -26,6 +26,13 @@ import referee  # noqa: E402
 import run_puzzles  # noqa: E402
 
 RESULTS = HERE / "results"
+
+
+def public(text: str) -> str:
+    """Results get published: paths relative to the repo, and never the home folder."""
+    return text.replace(str(HERE.parent) + "/", "").replace(str(Path.home()), "~")
+
+
 HISTORY = RESULTS / "history.csv"
 COLUMNS = [
     "date",
@@ -81,7 +88,7 @@ def main() -> None:
     report["puzzles"] = run_puzzles.run(HERE / "puzzles" / "lichess_sample.csv", args.puzzles)
     print(f"puzzles: {report['puzzles']['accuracy']}% of {report['puzzles']['puzzles']}")
 
-    (RESULTS / f"{stamp}.json").write_text(json.dumps(report, indent=2) + "\n")
+    (RESULTS / f"{stamp}.json").write_text(public(json.dumps(report, indent=2)) + "\n")
 
     themes = report["puzzles"]["by_theme"]
     forfeits = sum(sum(m["forfeits"].values()) for m in report["matches"].values())

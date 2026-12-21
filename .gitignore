@@ -11,3 +11,4 @@ bench/results/games/
 bench/puzzles/*.zst
 bench/engines/*
 !bench/engines/README.md
+.sprt-base/

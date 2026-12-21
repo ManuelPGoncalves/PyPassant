@@ -40,6 +40,11 @@ LC0 = ENGINES / "lc0"
 STOCKFISH = ENGINES / "stockfish"
 
 
+def public(text: str) -> str:
+    """Results get published: paths relative to the repo, and never the home folder."""
+    return text.replace(str(HERE.parent) + "/", "").replace(str(Path.home()), "~")
+
+
 def maia(rating: int) -> dict:
     weights = ENGINES / "maia" / f"maia-{rating}.pb.gz"
     return {
@@ -135,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.summarize:
         saved = json.loads(args.summarize.read_text())
         saved["estimates"] = summarize(saved["matches"])
-        args.summarize.write_text(json.dumps(saved, indent=2) + "\n")
+        args.summarize.write_text(public(json.dumps(saved, indent=2)) + "\n")
         return
 
     ladder = LADDER
@@ -191,14 +196,16 @@ def main(argv: list[str] | None = None) -> None:
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
-        json.dumps(
-            {
-                "candidate": args.candidate,
-                "pairs": args.pairs,
-                "matches": rows,
-                "estimates": estimates,
-            },
-            indent=2,
+        public(
+            json.dumps(
+                {
+                    "candidate": args.candidate,
+                    "pairs": args.pairs,
+                    "matches": rows,
+                    "estimates": estimates,
+                },
+                indent=2,
+            )
         )
         + "\n"
     )

@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pypassant</title>
+<link rel="icon" href="__ICON__">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f2ee;
+  --surface: #ffffff;
+  --ink: #1d2126;
+  --muted: #5e6570;
+  --line: #e1dfd9;
+  --hover: rgba(120, 120, 120, .12);
+  --blue: #257de0;
+  --orange: #f47230;
+  --light-sq: #e6eaee;
+  --dark-sq: #8ea5b9;
+  --tok-str: #2f7a3e;
+  --tok-num: #8250df;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 10px 30px rgba(0, 0, 0, .08);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --bar: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111213;
+    --surface: #191919;
+    --ink: #e9e7e4;
+    --muted: #9ba1a7;
+    --line: #2c2e31;
+    --hover: rgba(200, 200, 200, .08);
+    --blue: #338ced;
+    --orange: #e76624;
+    --tok-str: #7cc08a;
+    --tok-num: #c4a1ff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .35);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 32px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  align-items: start;
+}
+.play {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(100%, calc(100vh - 40px - 2 * var(--bar)));
+  justify-self: center;
+}
+
+/* ---- player bars ---- */
+.player { display: flex; align-items: center; gap: 10px; height: var(--bar); min-width: 0; }
+.player .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.player .name { font-weight: 650; white-space: nowrap; }
+.player .sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .caps { display: flex; align-items: center; margin-left: auto; }
+.player .cap { width: 20px; height: 20px; background-size: 100% 100%; margin-right: -8px; }
+.player .cap.last-of-kind { margin-right: 3px; }
+.player .diff { color: var(--muted); font-size: 13px; font-weight: 650; min-width: 2.2em; text-align: right; }
+.player .clock-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--orange);
+  opacity: 0;
+  transition: opacity .2s;
+  flex: none;
+}
+.player.to-move .clock-dot { opacity: 1; }
+.player.thinking .clock-dot { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+
+/* ---- board ---- */
+.board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.board.active { cursor: pointer; }
+.squares, .pieces, .arrows { position: absolute; inset: 0; }
+.squares { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+.pieces, .arrows { pointer-events: none; }
+.sq { position: relative; }
+.sq.l { background: var(--light-sq); }
+.sq.d { background: var(--dark-sq); }
+.sq::before, .sq::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.sq.last::before { background: rgba(244, 114, 48, .36); }
+.sq.sel::before { background: rgba(37, 125, 224, .45); }
+.sq.check::before {
+  background: radial-gradient(circle, rgba(220, 38, 38, .9) 0%, rgba(220, 38, 38, .5) 38%, rgba(220, 38, 38, 0) 72%);
+}
+.sq.dot::after { background: radial-gradient(circle, rgba(18, 28, 40, .28) 0 16%, transparent 17%); }
+.sq.ring::after {
+  background: radial-gradient(circle, transparent 0 63%, rgba(18, 28, 40, .28) 64% 71%, transparent 72%);
+}
+.sq.hover::after { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .8); }
+.coord {
+  position: absolute;
+  font-size: clamp(9px, 1.5vmin, 13px);
+  font-weight: 650;
+  pointer-events: none;
+  z-index: 1;
+}
+.coord.file { right: 5%; bottom: 2%; }
+.coord.rank { left: 5%; top: 2%; }
+.sq.l .coord { color: var(--dark-sq); }
+.sq.d .coord { color: var(--light-sq); }
+.piece {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  background-size: 88% 88%;
+  background-position: center;
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+.piece.dragging {
+  z-index: 10;
+  transition: none !important;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35));
+}
+.promo-back { position: absolute; inset: 0; background: rgba(10, 14, 20, .35); z-index: 20; }
+.promo {
+  position: absolute;
+  width: 12.5%;
+  display: flex;
+  flex-direction: column;
+  z-index: 21;
+  background: var(--surface);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .4);
+}
+.promo.up { flex-direction: column-reverse; }
+.promo button {
+  aspect-ratio: 1;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background-color: transparent;
+  background-size: 88% 88%;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.promo button:hover, .promo button:focus-visible { background-color: rgba(37, 125, 224, .2); outline: none; }
+
+.over {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 20, .28);
+}
+.over[hidden] { display: none; }
+.over-card {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 20px 24px 16px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  text-align: center;
+  min-width: 260px;
+}
+.over-title { font-size: 22px; font-weight: 700; }
+.over-sub { color: var(--muted); margin: 2px 0 14px; }
+.over-card .row { justify-content: center; }
+.linkish {
+  font: inherit; font-size: 13px; color: var(--muted);
+  background: none; border: 0; margin-top: 10px; cursor: pointer;
+}
+.linkish:hover { color: var(--ink); text-decoration: underline; }
+
+/* ---- panel ---- */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  height: calc(100vh - 40px);
+  position: sticky;
+  top: 20px;
+}
+.panel > * { flex: none; }
+.panel .why { flex: 1 1 auto; min-height: 160px; overflow-y: auto; }
+.panel .history { max-height: 168px; display: flex; flex-direction: column; }
+.panel .history .moves { overflow-y: auto; min-height: 0; }
+.brand h1 { font-size: 24px; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+.brand p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+.status {
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-weight: 600;
+}
+.status.thinking { color: var(--muted); font-weight: 500; }
+.status.ended { box-shadow: inset 4px 0 0 var(--orange); }
+.status.error { box-shadow: inset 4px 0 0 #d93025; font-weight: 500; }
+.controls { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row .label { color: var(--muted); font-size: 13px; margin-right: 2px; }
+.btn {
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) { border-color: var(--blue); }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.card h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  margin: 0 0 10px;
+  font-weight: 650;
+}
+.empty { color: var(--muted); margin: 0; font-size: 14px; }
+.chosen-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.chosen-head .prefix { color: var(--muted); font-size: 14px; }
+.chosen-head .san { font-size: 22px; font-weight: 700; }
+code, .module {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--ink);
+}
+button.module { border: 0; cursor: pointer; }
+button.module:hover { box-shadow: inset 0 0 0 1px var(--blue); }
+button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
+.chosen .reason { margin: 4px 0 0; }
+.caption { color: var(--muted); font-size: 12.5px; margin: 14px 0 6px; }
+.rank { list-style: none; margin: 0 -6px; padding: 0; }
+.rank li {
+  display: grid;
+  grid-template-columns: minmax(3.4em, auto) minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 6px;
+  border-radius: 6px;
+}
+.rank li:hover { background: var(--hover); }
+.rank li.top { box-shadow: inset 3px 0 0 var(--accent, var(--orange)); }
+.rank .mv { font-weight: 700; }
+.rank .mod { justify-self: start; align-self: center; font-size: 11.5px; padding: 0 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank .score {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  align-self: center;
+}
+.rank .reason { grid-column: 2 / -1; color: var(--muted); font-size: 12.5px; }
+.rank .parts { grid-column: 2 / -1; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+.rank .parts span + span::before { content: " · "; opacity: .6; }
+.moves {
+  display: grid;
+  grid-template-columns: 2.6em 1fr 1fr;
+  gap: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.moves .n { color: var(--muted); text-align: right; padding: 2px 0; }
+.moves .m { padding: 2px 6px; border-radius: 5px; justify-self: start; }
+.moves .m.engine { cursor: help; }
+.moves .m.current { background: var(--hover); font-weight: 650; }
+.moves .muted { color: var(--muted); }
+.moves .none { grid-column: 1 / -1; color: var(--muted); }
+.moves .result { grid-column: 1 / -1; text-align: center; font-weight: 650; padding-top: 6px; }
+.typed input {
+  width: 100%;
+  font: inherit;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.typed input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+.foot { color: var(--muted); font-size: 12px; margin: 0; }
+
+/* ---- rule source ---- */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8, 10, 14, .5);
+}
+.modal[hidden] { display: none; }
+.modal-card {
+  width: min(900px, 100%);
+  max-height: min(88vh, 960px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+  overflow: hidden;
+}
+.modal-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.modal-head h3 { margin: 0; font-family: var(--mono); font-size: 15px; }
+.modal-head .meta { color: var(--muted); font-size: 13px; }
+.modal-head .meta b { color: var(--orange); }
+.modal-head .btn { margin-left: auto; }
+.code { display: grid; grid-template-columns: auto minmax(0, 1fr); overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.code pre { margin: 0; padding: 12px 18px 16px; white-space: pre; tab-size: 4; }
+.code .gutter { text-align: right; color: var(--muted); opacity: .6; padding-right: 10px; padding-left: 16px; border-right: 1px solid var(--line); user-select: none; }
+.tok-if { color: var(--orange); font-weight: 700; background: rgba(244, 114, 48, .13); border-radius: 3px; padding: 0 1px; }
+.tok-kw { color: var(--blue); }
+.tok-str { color: var(--tok-str); }
+.tok-com { color: var(--muted); font-style: italic; }
+.tok-num { color: var(--tok-num); }
+
+@media (max-width: 960px) {
+  .app { grid-template-columns: 1fr; padding: 12px; gap: 16px; }
+  .panel { height: auto; position: static; }
+  .panel .why { overflow: visible; }
+  .play { width: min(100%, calc(78vh - 2 * var(--bar))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece { transition: none !important; }
+  .player.thinking .clock-dot { animation: none; }
+}
+
+/*PIECES*/
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="play" aria-label="Game">
+    <div class="player" id="bar-top"></div>
+    <div class="board" id="board" role="application" aria-label="Chess board. You can also type moves in the box beside it.">
+      <div class="squares" id="squares"></div>
+      <div class="pieces" id="pieces"></div>
+      <svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      <div class="over" id="over" hidden>
+        <div class="over-card" role="dialog" aria-labelledby="over-title">
+          <div class="over-title" id="over-title"></div>
+          <div class="over-sub" id="over-sub"></div>
+          <div class="row">
+            <button class="btn primary" type="button" data-new="white">Play again as White</button>
+            <button class="btn" type="button" data-new="black">as Black</button>
+          </div>
+          <button class="linkish" id="over-close" type="button">Look at the final position</button>
+        </div>
+      </div>
+    </div>
+    <div class="player" id="bar-bottom"></div>
+  </section>
+
+  <aside class="panel">
+    <header class="brand">
+      <h1>pypassant</h1>
+      <p id="tagline">A chess engine made of if statements. No search, no weights.</p>
+    </header>
+
+    <div class="status" id="status" role="status" aria-live="polite">Connecting…</div>
+
+    <div class="controls">
+      <div class="row">
+        <span class="label">New game as</span>
+        <button class="btn" type="button" data-new="white">White</button>
+        <button class="btn" type="button" data-new="black">Black</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="undo" type="button">Undo</button>
+        <button class="btn" id="hint" type="button">Hint</button>
+        <button class="btn" id="flip" type="button">Flip board</button>
+        <button class="btn" id="copy" type="button">Copy PGN</button>
+      </div>
+    </div>
+
+    <section class="card why" aria-live="polite">
+      <h2 id="why-title">Why this move</h2>
+      <div id="why-body"></div>
+    </section>
+
+    <section class="card history">
+      <h2>Moves</h2>
+      <div class="moves" id="moves"></div>
+    </section>
+
+    <form class="typed" id="typed" autocomplete="off">
+      <input id="typed-input" placeholder="Or type a move: e4, Nf3, O-O" aria-label="Type a move" spellcheck="false">
+    </form>
+    <p class="foot">Click a rule's name to read its code. The whole rulebook is in <code>src/pypassant/modules</code>.</p>
+  </aside>
+</main>
+
+<div class="modal" id="rule-modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rule-title">
+    <div class="modal-head">
+      <h3 id="rule-title"></h3>
+      <span class="meta" id="rule-meta"></span>
+      <button class="btn" id="rule-close" type="button">Close</button>
+    </div>
+    <div class="code"><pre class="gutter" id="rule-gutter" aria-hidden="true"></pre><pre id="rule-code"></pre></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const FILES = 'abcdefgh';
+  const ORANGE = '#f47230';
+  const BLUE = '#257de0';
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const PROMOTIONS = [['q', 'queen'], ['r', 'rook'], ['b', 'bishop'], ['n', 'knight']];
+  const VALUES = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const $ = (id) => document.getElementById(id);
+  const boardEl = $('board');
+  const squaresEl = $('squares');
+  const piecesEl = $('pieces');
+  const arrowsEl = $('arrows');
+  const statusEl = $('status');
+  const input = $('typed-input');
+
+  let S = null;              // the latest state from the server
+  let orientation = 'white'; // the side at the bottom
+  let selected = null;       // square of the piece you picked up
+  let busy = false;          // waiting on the server
+  let hint = null;           // {ranking} while a hint is showing
+  let drag = null;
+  let promo = null;
+  let hoverSq = null;
+  let overDismissed = false;
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function h(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  async function api(path, body) {
+    const opts = body === undefined ? {} : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    };
+    const res = await fetch(path, opts);
+    let data = {};
+    try { data = await res.json(); } catch (_) { /* not JSON */ }
+    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    return data;
+  }
+
+  // ---- geometry ----
+  function xy(sq) {
+    const f = FILES.indexOf(sq[0]);
+    const r = Number(sq[1]) - 1;
+    return orientation === 'white' ? [f, 7 - r] : [7 - f, r];
+  }
+  function sqAt(x, y) {
+    return orientation === 'white' ? FILES[x] + (8 - y) : FILES[7 - x] + (y + 1);
+  }
+  function squareFromEvent(e) {
+    const r = boardEl.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / (r.width / 8));
+    const y = Math.floor((e.clientY - r.top) / (r.height / 8));
+    return x >= 0 && x < 8 && y >= 0 && y < 8 ? sqAt(x, y) : null;
+  }
+  function parseFen(fen) {
+    const pos = {};
+    fen.split(' ')[0].split('/').forEach((row, i) => {
+      let f = 0;
+      for (const c of row) {
+        if (c >= '1' && c <= '8') {
+          f += Number(c);
+        } else {
+          pos[FILES[f] + (8 - i)] = (c === c.toUpperCase() ? 'w' : 'b') + c.toUpperCase();
+          f += 1;
+        }
+      }
+    });
+    return pos;
+  }
+
+  const myTurn = () => !!S && !S.over && S.turn === S.you && !busy;
+  const legalFrom = (sq) => (S ? S.legal.filter((u) => u.startsWith(sq)) : []);
+  const targets = (sq) => [...new Set(legalFrom(sq).map((u) => u.slice(2, 4)))];
+
+  // ---- board ----
+  function buildSquares() {
+    squaresEl.textContent = '';
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const sq = sqAt(x, y);
+        const light = (FILES.indexOf(sq[0]) + Number(sq[1]) - 1) % 2 === 1;
+        const el = h('div', 'sq ' + (light ? 'l' : 'd'));
+        el.dataset.sq = sq;
+        if (y === 7) el.append(h('span', 'coord file', sq[0]));
+        if (x === 0) el.append(h('span', 'coord rank', sq[1]));
+        squaresEl.append(el);
+      }
+    }
+  }
+
+  function paintSquares() {
+    const pos = S ? parseFen(S.fen) : {};
+    const last = S && S.last ? [S.last.slice(0, 2), S.last.slice(2, 4)] : [];
+    const tg = selected ? targets(selected) : [];
+    for (const el of squaresEl.children) {
+      const sq = el.dataset.sq;
+      el.classList.toggle('last', last.includes(sq));
+      el.classList.toggle('sel', sq === selected);
+      el.classList.toggle('check', !!S && sq === S.check);
+      el.classList.toggle('dot', tg.includes(sq) && !pos[sq]);
+      el.classList.toggle('ring', tg.includes(sq) && !!pos[sq]);
+      el.classList.toggle('hover', sq === hoverSq);
+    }
+    boardEl.classList.toggle('active', myTurn());
+  }
+
+  function place(el, sq) {
+    const [x, y] = xy(sq);
+    el.style.left = x * 12.5 + '%';
+    el.style.top = y * 12.5 + '%';
+    el.dataset.sq = sq;
+  }
+  const pieceEl = (sq) => piecesEl.querySelector(`[data-sq="${sq}"]`);
+
+  function slide(el, from, to) {
+    if (reduceMotion) return;
+    const [fx, fy] = xy(from);
+    const [tx, ty] = xy(to);
+    el.style.transition = 'none';
+    el.style.transform = `translate(${(fx - tx) * 100}%, ${(fy - ty) * 100}%)`;
+    void el.offsetWidth; // start the transition from there
+    el.style.transition = 'transform 200ms cubic-bezier(.2, .8, .3, 1)';
+    el.style.transform = '';
+  }
+
+  function renderPieces(animate) {
+    piecesEl.textContent = '';
+    for (const [sq, p] of Object.entries(parseFen(S.fen))) {
+      const el = h('div', 'piece p-' + p);
+      place(el, sq);
+      piecesEl.append(el);
+    }
+    if (!animate || !S.last) return;
+    const from = S.last.slice(0, 2);
+    const to = S.last.slice(2, 4);
+    const el = pieceEl(to);
+    if (!el) return;
+    slide(el, from, to);
+    const df = FILES.indexOf(to[0]) - FILES.indexOf(from[0]);
+    if (/p-[wb]K/.test(el.className) && Math.abs(df) === 2) { // castling: move the rook too
+      const rook = pieceEl((df > 0 ? 'f' : 'd') + to[1]);
+      if (rook) slide(rook, (df > 0 ? 'h' : 'a') + to[1], (df > 0 ? 'f' : 'd') + to[1]);
+    }
+  }
+
+  function svg(tag, attrs) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+
+  function drawArrows(list) {
+    arrowsEl.textContent = '';
+    for (const { uci, color } of list) {
+      const [x1, y1] = xy(uci.slice(0, 2));
+      const [x2, y2] = xy(uci.slice(2, 4));
+      const ax = x1 + 0.5, ay = y1 + 0.5, bx = x2 + 0.5, by = y2 + 0.5;
+      const len = Math.hypot(bx - ax, by - ay);
+      if (!len) continue;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      const head = 0.42, half = 0.23;
+      const cx = bx - ux * head, cy = by - uy * head;
+      const g = svg('g', { opacity: 0.82 });
+      g.append(
+        svg('line', { x1: ax, y1: ay, x2: cx, y2: cy, stroke: color, 'stroke-width': 0.17, 'stroke-linecap': 'round' }),
+        svg('polygon', {
+          points: `${bx},${by} ${cx - uy * half},${cy + ux * half} ${cx + uy * half},${cy - ux * half}`,
+          fill: color,
+        }),
+      );
+      arrowsEl.append(g);
+    }
+  }
+  const defaultArrows = () => (hint && hint.ranking.length ? [{ uci: hint.ranking[0].uci, color: BLUE }] : []);
+
+  // ---- player bars: who is who, captured pieces, material ----
+  function countPieces(fen) {
+    const n = { w: {}, b: {} };
+    for (const p of Object.values(parseFen(fen))) n[p[0]][p[1]] = (n[p[0]][p[1]] || 0) + 1;
+    return n;
+  }
+  function renderBars(thinking) {
+    const start = countPieces(S.start_fen);
+    const now = countPieces(S.fen);
+    const material = (c) => Object.entries(now[c]).reduce((sum, [t, k]) => sum + VALUES[t] * k, 0);
+    const lead = material('w') - material('b');
+    const sides = { top: orientation === 'white' ? 'b' : 'w', bottom: orientation === 'white' ? 'w' : 'b' };
+    for (const [slot, c] of Object.entries(sides)) {
+      const bar = $('bar-' + slot);
+      bar.textContent = '';
+      const mine = c === S.you[0];
+      const color = c === 'w' ? 'White' : 'Black';
+      const toMove = !S.over && S.turn[0] === c;
+      bar.className = 'player' + (toMove ? ' to-move' : '') + (toMove && !mine && thinking ? ' thinking' : '');
+      const who = h('div', 'who');
+      who.append(h('span', 'name', mine ? 'You' : 'pypassant'));
+      who.append(h('span', 'sub', mine ? color : `${color} · ${S.rulebook.rules} rules, ${S.rulebook.ifs} if statements`));
+      const caps = h('div', 'caps');
+      const them = c === 'w' ? 'b' : 'w';
+      // Extra queens (and the like) were pawns once: a promotion is not a capture.
+      const promoted = ['N', 'B', 'R', 'Q'].reduce(
+        (sum, t) => sum + Math.max(0, (now[them][t] || 0) - (start[them][t] || 0)), 0);
+      for (const t of ['P', 'N', 'B', 'R', 'Q']) {
+        const missing = (start[them][t] || 0) - (now[them][t] || 0) - (t === 'P' ? promoted : 0);
+        const lost = Math.max(0, missing);
+        for (let i = 0; i < lost; i++) {
+          caps.append(h('span', 'cap p-' + them + t + (i === lost - 1 ? ' last-of-kind' : '')));
+        }
+      }
+      const ahead = c === 'w' ? lead : -lead;
+      bar.append(h('span', 'clock-dot'), who, caps, h('span', 'diff', ahead > 0 ? `+${ahead}` : ''));
+    }
+  }
+
+  // ---- panel ----
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  function renderStatus() {
+    if (!S) return;
+    setStatus(S.message, S.over ? 'ended' : (S.turn === S.you ? '' : 'thinking'));
+  }
+  let errorTimer = null;
+  function showError(message) {
+    setStatus(message, 'error');
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(renderStatus, 3000);
+  }
+
+  function moduleChip(name, cls) {
+    const known = S && S.rulebook.files.includes(name);
+    const el = h(known ? 'button' : 'span', 'module' + (cls ? ' ' + cls : ''), name);
+    if (known) {
+      el.type = 'button';
+      el.title = `Read ${name}.py`;
+      el.addEventListener('click', (e) => { e.stopPropagation(); openRule(name); });
+    }
+    return el;
+  }
+
+  function chosen(prefix, item) {
+    const wrap = h('div', 'chosen');
+    const head = h('div', 'chosen-head');
+    if (prefix) head.append(h('span', 'prefix', prefix));
+    head.append(h('span', 'san', item.san), moduleChip(item.module));
+    wrap.append(head, h('p', 'reason', item.reason));
+    return wrap;
+  }
+
+  const fmtScore = (s) => (s == null ? '' : s >= 900000 ? 'mate' : s.toLocaleString('en-US'));
+
+  function rankList(ranking, color, caption) {
+    const frag = document.createDocumentFragment();
+    frag.append(h('p', 'caption', caption));
+    const ol = h('ol', 'rank');
+    ol.style.setProperty('--accent', color);
+    ranking.forEach((r, i) => {
+      const li = h('li', i === 0 ? 'top' : '');
+      const parts = h('span', 'parts');
+      parts.append(h('span', '', `rule ${r.priority >= 0 ? '+' : ''}${r.priority}`));
+      for (const bit of (r.note || '').split(', ').filter(Boolean)) parts.append(h('span', '', bit));
+      li.append(h('span', 'mv', r.san), moduleChip(r.module, 'mod'), h('span', 'score', fmtScore(r.score)));
+      li.append(h('span', 'reason', r.reason), parts);
+      li.addEventListener('mouseenter', () => drawArrows([{ uci: r.uci, color }]));
+      li.addEventListener('mouseleave', () => drawArrows(defaultArrows()));
+      ol.append(li);
+    });
+    frag.append(ol);
+    return frag;
+  }
+
+  const SCORE_CAPTION =
+    'Every idea the rules proposed. Score = the rule\'s points + material won − material left hanging'
+    + ' + points from other rules that agree. Highest score plays. Hover one to see it on the board.';
+
+  function renderWhy() {
+    const title = $('why-title');
+    const body = $('why-body');
+    body.textContent = '';
+    if (hint) {
+      title.textContent = 'Hint: if pypassant were you';
+      if (!hint.ranking.length) {
+        body.append(h('p', 'empty', 'No rule has an idea here.'));
+        return;
+      }
+      body.append(chosen('It would play', hint.ranking[0]));
+      body.append(rankList(hint.ranking, BLUE, SCORE_CAPTION));
+      return;
+    }
+    title.textContent = 'Why this move';
+    const why = S && S.why;
+    if (!why) {
+      body.append(h('p', 'empty', S && S.over
+        ? 'The game ended before pypassant moved.'
+        : 'Make a move. pypassant answers with the rule that chose its reply, every idea it weighed, and how each one scored.'));
+      return;
+    }
+    body.append(chosen('pypassant played', why));
+    if (why.ranking.length) body.append(rankList(why.ranking, ORANGE, SCORE_CAPTION));
+  }
+
+  function renderMoves() {
+    const box = $('moves');
+    box.textContent = '';
+    if (!S.moves.length) {
+      box.append(h('span', 'none', 'No moves yet.'));
+      return;
+    }
+    let ply = S.first_turn === 'white' ? 0 : 1;
+    let num = S.first_number;
+    if (ply === 1) box.append(h('span', 'n', num + '.'), h('span', 'm muted', '…'));
+    S.moves.forEach((m, i) => {
+      if (ply % 2 === 0) box.append(h('span', 'n', num + '.'));
+      const cls = 'm' + (m.by === 'pypassant' ? ' engine' : '') + (i === S.moves.length - 1 ? ' current' : '');
+      const el = h('span', cls, m.san);
+      if (m.by === 'pypassant') el.title = `${m.module}: ${m.reason}`;
+      box.append(el);
+      if (ply % 2 === 1) num += 1;
+      ply += 1;
+    });
+    if (S.over && S.result) box.append(h('span', 'result', S.result));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderOver() {
+    const show = S.over && !overDismissed;
+    $('over').hidden = !show;
+    if (!show) return;
+    const [title, ...rest] = S.message.split('. ');
+    $('over-title').textContent = title.replace(/\.$/, '');
+    $('over-sub').textContent = [rest.join('. ').replace(/\.$/, ''), S.result].filter(Boolean).join(' · ');
+  }
+
+  function renderButtons() {
+    for (const b of document.querySelectorAll('[data-new]')) b.disabled = busy;
+    $('undo').disabled = busy || !S || !S.can_undo;
+    $('hint').disabled = !hint && !myTurn();
+    $('hint').textContent = hint ? 'Hide hint' : 'Hint';
+    $('copy').disabled = !S || !S.moves.length;
+    input.disabled = !myTurn();
+    boardEl.classList.toggle('active', myTurn());
+  }
+
+  function renderAll(animate) {
+    renderPieces(animate);
+    paintSquares();
+    renderBars(false);
+    renderStatus();
+    renderWhy();
+    renderMoves();
+    renderOver();
+    renderButtons();
+    drawArrows(defaultArrows());
+    $('tagline').textContent =
+      `A chess engine made of ${S.rulebook.rules} rules and ${S.rulebook.ifs} if statements. No search, no weights.`;
+  }
+
+  function apply(state, animate) {
+    if (!state.over) overDismissed = false;
+    S = state;
+    selected = null;
+    hint = null;
+    renderAll(animate);
+  }
+
+  function thinking() {
+    setStatus('pypassant is thinking…', 'thinking');
+    renderBars(true);
+  }
+
+  // Show the states one after another: your move, then pypassant's reply.
+  async function run(states, animateFirst) {
+    apply(states[0], animateFirst);
+    for (const state of states.slice(1)) {
+      busy = true;
+      renderButtons();
+      thinking();
+      await sleep(reduceMotion ? 0 : 300);
+      apply(state, true);
+    }
+  }
+
+  async function request(work) {
+    if (busy) return;
+    busy = true;
+    renderButtons();
+    try {
+      await work();
+    } catch (err) {
+      try {
+        const { states } = await api('/api/state');
+        apply(states[0], false);
+      } catch (_) { /* server gone: keep what we have */ }
+      showError(err.message);
+    } finally {
+      busy = false;
+      renderButtons();
+    }
+  }
+
+  // ---- moving ----
+  function preview(from, to, promotion, animate) {
+    const el = pieceEl(from);
+    if (!el) return;
+    const victim = pieceEl(to);
+    if (victim && victim !== el) victim.remove();
+    el.style.transition = 'none';
+    el.style.transform = '';
+    place(el, to);
+    if (promotion) el.className = 'piece p-' + S.you[0] + promotion.toUpperCase();
+    if (animate) slide(el, from, to);
+  }
+
+  function send(uci, from, to, animate) {
+    request(async () => {
+      hint = null;
+      selected = null;
+      preview(from, to, uci[4], animate);
+      S = { ...S, last: from + to, legal: [], check: null };
+      paintSquares();
+      drawArrows([]);
+      renderWhy();
+      thinking();
+      const { states } = await api('/api/move', { move: uci });
+      await run(states, false);
+    });
+  }
+
+  function tryMove(from, to, animate) {
+    const options = legalFrom(from).filter((u) => u.slice(2, 4) === to);
+    if (!options.length) return false;
+    if (options.some((u) => u.length === 5)) openPromo(from, to, animate);
+    else send(options[0], from, to, animate);
+    return true;
+  }
+
+  function openPromo(from, to, animate) {
+    closePromo();
+    const [x, y] = xy(to);
+    const back = h('div', 'promo-back');
+    back.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      closePromo();
+      selected = null;
+      paintSquares();
+    });
+    const box = h('div', 'promo' + (y >= 4 ? ' up' : ''));
+    box.style.left = x * 12.5 + '%';
+    if (y >= 4) box.style.bottom = (7 - y) * 12.5 + '%';
+    else box.style.top = y * 12.5 + '%';
+    for (const [p, name] of PROMOTIONS) {
+      const b = h('button', 'p-' + S.you[0] + p.toUpperCase());
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Promote to a ' + name);
+      b.addEventListener('click', () => {
+        closePromo();
+        send(from + to + p, from, to, animate);
+      });
+      box.append(b);
+    }
+    boardEl.append(back, box);
+    promo = { back, box };
+    box.querySelector('button').focus();
+  }
+  function closePromo() {
+    if (!promo) return;
+    promo.back.remove();
+    promo.box.remove();
+    promo = null;
+  }
+
+  boardEl.addEventListener('pointerdown', (e) => {
+    if (promo || e.button !== 0 || !myTurn() || e.target.closest('.over')) return;
+    const sq = squareFromEvent(e);
+    if (!sq) return;
+    if (selected && targets(selected).includes(sq)) {
+      tryMove(selected, sq, true);
+      return;
+    }
+    const piece = parseFen(S.fen)[sq];
+    if (piece && piece[0] === S.you[0] && legalFrom(sq).length) {
+      const wasSelected = selected === sq;
+      selected = sq;
+      paintSquares();
+      drag = { from: sq, el: pieceEl(sq), x: e.clientX, y: e.clientY, moved: false, wasSelected };
+      boardEl.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    } else if (selected) {
+      selected = null;
+      paintSquares();
+    }
+  });
+
+  boardEl.addEventListener('pointermove', (e) => {
+    if (!drag || !drag.el) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+    drag.moved = true;
+    drag.el.classList.add('dragging');
+    const r = boardEl.getBoundingClientRect();
+    const size = r.width / 8;
+    const [x, y] = xy(drag.from);
+    const dx = e.clientX - r.left - (x + 0.5) * size;
+    const dy = e.clientY - r.top - (y + 0.5) * size;
+    drag.el.style.transform = `translate(${dx}px, ${dy}px)`;
+    const over = squareFromEvent(e);
+    const next = over && targets(drag.from).includes(over) ? over : null;
+    if (next !== hoverSq) {
+      hoverSq = next;
+      paintSquares();
+    }
+  });
+
+  function endDrag(e, cancelled) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    hoverSq = null;
+    if (d.el) {
+      d.el.classList.remove('dragging');
+      d.el.style.transform = '';
+    }
+    const sq = cancelled ? null : squareFromEvent(e);
+    if (d.moved) {
+      if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;
+    } else if (d.wasSelected && sq === d.from) {
+      selected = null; // a second click on the same piece puts it down
+    }
+    paintSquares();
+  }
+  boardEl.addEventListener('pointerup', (e) => endDrag(e, false));
+  boardEl.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+  // ---- the rule's source ----
+  const PY = /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*|\b(?:if|elif|else)\b|\b(?:def|return|yield|for|in|not|and|or|is|None|True|False|import|from|continue|break|while|class|lambda|with|as|try|except|raise|pass|global)\b|\b\d+\b)/g;
+  function highlight(source) {
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of source.matchAll(PY)) {
+      if (m.index > at) frag.append(source.slice(at, m.index));
+      const t = m[0];
+      const cls = t[0] === '#' ? 'tok-com'
+        : (t[0] === '"' || t[0] === "'") ? 'tok-str'
+        : /^\d/.test(t) ? 'tok-num'
+        : /^(if|elif|else)$/.test(t) ? 'tok-if' : 'tok-kw';
+      frag.append(h('span', cls, t));
+      at = m.index + t.length;
+    }
+    frag.append(source.slice(at));
+    return frag;
+  }
+
+  let lastFocus = null;
+  async function openRule(name) {
+    try {
+      const rule = await api('/api/rule?name=' + encodeURIComponent(name));
+      $('rule-title').textContent = rule.path.split('/').pop();
+      $('rule-meta').textContent = '';
+      const b = h('b', '', `${rule.ifs} if statement${rule.ifs === 1 ? '' : 's'}`);
+      $('rule-meta').append(b, ` · ${rule.lines} lines · ${rule.path}`);
+      $('rule-gutter').textContent = Array.from({ length: rule.lines }, (_, i) => i + 1).join('\n');
+      const code = $('rule-code');
+      code.textContent = '';
+      code.append(highlight(rule.source.replace(/\n$/, '')));
+      lastFocus = document.activeElement;
+      $('rule-modal').hidden = false;
+      $('rule-close').focus();
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+  function closeRule() {
+    if ($('rule-modal').hidden) return;
+    $('rule-modal').hidden = true;
+    if (lastFocus) lastFocus.focus();
+  }
+  $('rule-close').addEventListener('click', closeRule);
+  $('rule-modal').addEventListener('click', (e) => { if (e.target === $('rule-modal')) closeRule(); });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('rule-modal').hidden) { closeRule(); return; }
+    closePromo();
+    selected = null;
+    if (S) paintSquares();
+  });
+
+  // ---- controls ----
+  function newGame(color) {
+    if (S && S.moves.length && !S.over && !confirm('Abandon this game and start a new one?')) return;
+    request(async () => {
+      const { states } = await api('/api/new', { color });
+      orientation = color;
+      buildSquares();
+      await run(states, false);
+    });
+  }
+  for (const b of document.querySelectorAll('[data-new]')) {
+    b.addEventListener('click', () => newGame(b.dataset.new));
+  }
+
+  $('over-close').addEventListener('click', () => {
+    overDismissed = true;
+    renderOver();
+  });
+
+  $('undo').addEventListener('click', () => request(async () => {
+    const { states } = await api('/api/undo', {});
+    await run(states, false);
+  }));
+
+  $('hint').addEventListener('click', () => {
+    if (hint) {
+      hint = null;
+      renderWhy();
+      renderButtons();
+      drawArrows([]);
+      return;
+    }
+    request(async () => {
+      hint = await api('/api/hint', {});
+      renderWhy();
+      drawArrows(defaultArrows());
+    });
+  });
+
+  $('flip').addEventListener('click', () => {
+    orientation = orientation === 'white' ? 'black' : 'white';
+    buildSquares();
+    if (S) renderAll(false);
+  });
+
+  $('copy').addEventListener('click', async () => {
+    const button = $('copy');
+    try {
+      await navigator.clipboard.writeText(S.pgn);
+      button.textContent = 'Copied';
+    } catch (_) {
+      window.prompt('Copy the game (PGN):', S.pgn);
+    }
+    setTimeout(() => { button.textContent = 'Copy PGN'; }, 1200);
+  });
+
+  $('typed').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || !myTurn()) return;
+    request(async () => {
+      const { states } = await api('/api/move', { move: text });
+      input.value = '';
+      await run(states, true);
+    }).then(() => input.focus({ preventScroll: true }));
+  });
+
+  // ---- start ----
+  buildSquares();
+  api('/api/state')
+    .then(({ states }) => {
+      orientation = states[0].you;
+      buildSquares();
+      apply(states[0], false);
+    })
+    .catch((err) => setStatus('Could not reach the pypassant server: ' + err.message, 'error'));
+})();
+</script>
+</body>
+</html>

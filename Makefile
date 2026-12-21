@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: install test lint bench puzzles ifs fetch-puzzles plots
+.PHONY: install test lint bench puzzles ifs fetch-puzzles plots sprt ratings
 
 install:
 	python3 -m venv .venv
@@ -25,6 +25,15 @@ plots:  # README charts from the swarm's history (needs .[plots])
 
 ifs:
 	$(PY) bench/ifcount.py
+
+# Does your working tree beat $(BASE)? Game pairs until the SPRT decides (H0: +0, H1: +10 Elo).
+BASE ?= main
+sprt:
+	rm -rf .sprt-base && mkdir .sprt-base && git archive $(BASE) | tar -x -C .sprt-base
+	$(PY) bench/referee.py pypassant pypassant@.sprt-base --sprt --pairs 3000
+
+ratings:  # rate every swarm generation against Maia (needs bench/engines/), for `make plots`
+	$(PY) bench/rate_generations.py
 
 fetch-puzzles:
 	$(PY) bench/puzzles/fetch.py -n 5000

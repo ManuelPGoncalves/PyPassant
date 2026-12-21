@@ -13,8 +13,14 @@ dependencies = ["chess>=1.10"]
 keywords = ["chess", "uci", "engine", "rule-based", "agents"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
     "Topic :: Games/Entertainment :: Board Games",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ManuelPGoncalves/pypassant"
+Issues = "https://github.com/ManuelPGoncalves/pypassant/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]

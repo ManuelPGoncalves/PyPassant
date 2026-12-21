@@ -42,6 +42,13 @@ import chess.pgn
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
+
+
+def public(text: str) -> str:
+    """Results get published: paths relative to the repo, and never the home folder."""
+    return text.replace(str(HERE.parent) + "/", "").replace(str(Path.home()), "~")
+
+
 sys.path.insert(0, str(HERE))
 from sprt import stats  # noqa: E402
 
@@ -319,7 +326,7 @@ def run_match(args: argparse.Namespace) -> dict:
         Path(args.pgn).write_text("\n\n".join(pgns) + "\n")
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.json).write_text(json.dumps(result, indent=2) + "\n")
+        Path(args.json).write_text(public(json.dumps(result, indent=2)) + "\n")
     return result
 
 

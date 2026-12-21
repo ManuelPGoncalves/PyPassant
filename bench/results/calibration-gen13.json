@@ -1,6 +1,6 @@
 {
-  "candidate": "pypassant@~/pypassant-swarm/worktrees/base",
-  "pairs": 50,
+  "candidate": "pypassant",
+  "pairs": 250,
   "matches": [
     {
       "anchor": "random",
@@ -8,18 +8,19 @@
       "rating": null,
       "scale": "",
       "wdl": {
-        "W": 100
+        "W": 499,
+        "D": 1
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
           0,
           0,
           0,
-          0,
-          50
+          1,
+          249
         ],
         "llr_bounds": [
           -2.944,
@@ -27,13 +28,13 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 1.0,
-        "elo": null,
+        "score": 0.999,
+        "elo": 1199.8,
         "elo_95": [
-          null,
+          1011.2,
           null
         ],
-        "llr": 19.513,
+        "llr": 446.143,
         "sprt": "H1 (accept)"
       },
       "implied": null
@@ -44,18 +45,19 @@
       "rating": null,
       "scale": "",
       "wdl": {
-        "W": 100
+        "W": 499,
+        "L": 1
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
           0,
           0,
+          1,
           0,
-          0,
-          50
+          249
         ],
         "llr_bounds": [
           -2.944,
@@ -63,13 +65,13 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 1.0,
-        "elo": null,
+        "score": 0.998,
+        "elo": 1079.2,
         "elo_95": [
-          null,
+          890.3,
           null
         ],
-        "llr": 19.513,
+        "llr": 375.429,
         "sprt": "H1 (accept)"
       },
       "implied": null
@@ -80,20 +82,20 @@
       "rating": 1100,
       "scale": "Lichess (human)",
       "wdl": {
-        "W": 44,
-        "D": 22,
-        "L": 34
+        "W": 190,
+        "D": 125,
+        "L": 185
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          5,
-          10,
-          14,
-          12,
-          9
+          35,
+          46,
+          86,
+          45,
+          38
         ],
         "llr_bounds": [
           -2.944,
@@ -101,18 +103,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.55,
-        "elo": 34.9,
+        "score": 0.505,
+        "elo": 3.5,
         "elo_95": [
-          -24.7,
-          96.5
+          -23.2,
+          30.2
         ],
-        "llr": 0.301,
+        "llr": -0.084,
         "sprt": "running"
       },
       "implied": [
-        1134.9,
-        30.918367346938776
+        1103.5,
+        13.622448979591837
       ]
     },
     {
@@ -121,20 +123,20 @@
       "rating": 1300,
       "scale": "Lichess (human)",
       "wdl": {
-        "L": 40,
-        "D": 38,
-        "W": 22
+        "L": 222,
+        "D": 160,
+        "W": 118
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          6,
-          16,
-          21,
-          4,
-          3
+          55,
+          66,
+          71,
+          44,
+          14
         ],
         "llr_bounds": [
           -2.944,
@@ -142,18 +144,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.41,
-        "elo": -63.2,
+        "score": 0.396,
+        "elo": -73.3,
         "elo_95": [
-          -114.4,
-          -14.6
+          -100.2,
+          -47.3
         ],
-        "llr": -1.024,
-        "sprt": "running"
+        "llr": -4.598,
+        "sprt": "H0 (reject)"
       },
       "implied": [
-        1236.8,
-        25.45918367346939
+        1226.7,
+        13.494897959183675
       ]
     },
     {
@@ -162,20 +164,20 @@
       "rating": 1500,
       "scale": "Lichess (human)",
       "wdl": {
-        "L": 52,
-        "D": 29,
-        "W": 19
+        "L": 268,
+        "D": 124,
+        "W": 108
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          12,
-          19,
-          12,
-          4,
-          3
+          71,
+          69,
+          72,
+          25,
+          13
         ],
         "llr_bounds": [
           -2.944,
@@ -183,18 +185,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.335,
-        "elo": -119.1,
+        "score": 0.34,
+        "elo": -115.2,
         "elo_95": [
-          -183.2,
-          -62.0
+          -143.5,
+          -88.4
         ],
-        "llr": -1.476,
-        "sprt": "running"
+        "llr": -7.213,
+        "sprt": "H0 (reject)"
       },
       "implied": [
-        1380.9,
-        30.918367346938773
+        1384.8,
+        14.056122448979592
       ]
     },
     {
@@ -203,20 +205,20 @@
       "rating": 1700,
       "scale": "Lichess (human)",
       "wdl": {
-        "D": 25,
-        "L": 57,
-        "W": 18
+        "D": 120,
+        "L": 301,
+        "W": 79
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          14,
-          16,
-          16,
-          3,
-          1
+          86,
+          79,
+          67,
+          7,
+          11
         ],
         "llr_bounds": [
           -2.944,
@@ -224,18 +226,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.305,
-        "elo": -143.1,
+        "score": 0.278,
+        "elo": -165.8,
         "elo_95": [
-          -203.4,
-          -90.0
+          -195.1,
+          -138.5
         ],
-        "llr": -2.118,
-        "sprt": "running"
+        "llr": -11.622,
+        "sprt": "H0 (reject)"
       },
       "implied": [
-        1556.9,
-        28.92857142857143
+        1534.2,
+        14.43877551020408
       ]
     },
     {
@@ -244,20 +246,20 @@
       "rating": 1900,
       "scale": "Lichess (human)",
       "wdl": {
-        "L": 65,
-        "D": 20,
-        "W": 15
+        "L": 278,
+        "D": 126,
+        "W": 96
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
+          77,
+          62,
+          84,
           20,
-          13,
-          15,
-          1,
-          1
+          7
         ],
         "llr_bounds": [
           -2.944,
@@ -265,18 +267,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.25,
-        "elo": -190.8,
+        "score": 0.318,
+        "elo": -132.5,
         "elo_95": [
-          -261.0,
-          -132.6
+          -159.9,
+          -106.7
         ],
-        "llr": -2.676,
-        "sprt": "running"
+        "llr": -9.331,
+        "sprt": "H0 (reject)"
       },
       "implied": [
-        1709.2,
-        32.755102040816325
+        1767.5,
+        13.571428571428573
       ]
     },
     {
@@ -285,20 +287,20 @@
       "rating": 1320,
       "scale": "Stockfish UCI_Elo",
       "wdl": {
-        "L": 43,
-        "W": 36,
-        "D": 21
+        "W": 194,
+        "L": 221,
+        "D": 85
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          7,
-          9,
-          22,
-          8,
-          4
+          45,
+          36,
+          102,
+          35,
+          32
         ],
         "llr_bounds": [
           -2.944,
@@ -306,18 +308,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.465,
-        "elo": -24.4,
+        "score": 0.473,
+        "elo": -18.8,
         "elo_95": [
-          -78.4,
-          28.5
+          -45.4,
+          7.7
         ],
-        "llr": -0.376,
+        "llr": -1.294,
         "sprt": "running"
       },
       "implied": [
-        1295.6,
-        27.27040816326531
+        1301.2,
+        13.545918367346939
       ]
     },
     {
@@ -326,18 +328,59 @@
       "rating": 1500,
       "scale": "Stockfish UCI_Elo",
       "wdl": {
-        "L": 65,
-        "D": 20,
-        "W": 15
+        "L": 350,
+        "D": 67,
+        "W": 83
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          20,
-          13,
-          14,
+          120,
+          44,
+          74,
+          7,
+          5
+        ],
+        "llr_bounds": [
+          -2.944,
+          2.944
+        ],
+        "elo0": 0.0,
+        "elo1": 10.0,
+        "score": 0.233,
+        "elo": -207.0,
+        "elo_95": [
+          -239.7,
+          -177.3
+        ],
+        "llr": -14.419,
+        "sprt": "H0 (reject)"
+      },
+      "implied": [
+        1293.0,
+        15.91836734693877
+      ]
+    },
+    {
+      "anchor": "stockfish-1700",
+      "spec": "uci:bench/engines/stockfish @ UCI_LimitStrength=true UCI_Elo=1700 Threads=1",
+      "rating": 1700,
+      "scale": "Stockfish UCI_Elo",
+      "wdl": {
+        "L": 392,
+        "D": 76,
+        "W": 32
+      },
+      "forfeits": {},
+      "stats": {
+        "pairs": 250,
+        "games": 500,
+        "pentanomial": [
+          152,
+          59,
+          36,
           3,
           0
         ],
@@ -347,59 +390,18 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.25,
-        "elo": -190.8,
+        "score": 0.14,
+        "elo": -315.3,
         "elo_95": [
-          -259.3,
-          -133.8
+          -353.0,
+          -282.8
         ],
-        "llr": -2.777,
-        "sprt": "running"
-      },
-      "implied": [
-        1309.2,
-        32.01530612244898
-      ]
-    },
-    {
-      "anchor": "stockfish-1700",
-      "spec": "uci:bench/engines/stockfish @ UCI_LimitStrength=true UCI_Elo=1700 Threads=1",
-      "rating": 1700,
-      "scale": "Stockfish UCI_Elo",
-      "wdl": {
-        "L": 74,
-        "D": 19,
-        "W": 7
-      },
-      "forfeits": {},
-      "stats": {
-        "pairs": 50,
-        "games": 100,
-        "pentanomial": [
-          29,
-          14,
-          2,
-          5,
-          0
-        ],
-        "llr_bounds": [
-          -2.944,
-          2.944
-        ],
-        "elo0": 0.0,
-        "elo1": 10.0,
-        "score": 0.165,
-        "elo": -281.7,
-        "elo_95": [
-          -383.4,
-          -209.0
-        ],
-        "llr": -3.617,
+        "llr": -32.671,
         "sprt": "H0 (reject)"
       },
       "implied": [
-        1418.3,
-        44.48979591836734
+        1384.7,
+        17.90816326530612
       ]
     },
     {
@@ -408,18 +410,19 @@
       "rating": 2000,
       "scale": "Stockfish UCI_Elo",
       "wdl": {
-        "L": 80,
-        "D": 20
+        "L": 424,
+        "D": 66,
+        "W": 10
       },
       "forfeits": {},
       "stats": {
-        "pairs": 50,
-        "games": 100,
+        "pairs": 250,
+        "games": 500,
         "pentanomial": [
-          32,
-          16,
-          2,
-          0,
+          180,
+          55,
+          14,
+          1,
           0
         ],
         "llr_bounds": [
@@ -428,33 +431,30 @@
         ],
         "elo0": 0.0,
         "elo1": 10.0,
-        "score": 0.1,
-        "elo": -381.7,
+        "score": 0.086,
+        "elo": -410.6,
         "elo_95": [
-          -475.5,
-          -316.5
+          -456.5,
+          -372.9
         ],
-        "llr": -8.656,
+        "llr": -59.301,
         "sprt": "H0 (reject)"
       },
-      "implied": [
-        1618.3,
-        40.56122448979592
-      ]
+      "implied": null
     }
   ],
   "estimates": {
     "Lichess (human)": {
-      "rating": 1196,
-      "plus_minus_95": 39,
+      "rating": 1166,
+      "plus_minus_95": 19,
       "from": [
         "maia-1100",
         "maia-1300"
       ]
     },
     "Stockfish UCI_Elo": {
-      "rating": 1301,
-      "plus_minus_95": 41,
+      "rating": 1298,
+      "plus_minus_95": 20,
       "from": [
         "stockfish-1320",
         "stockfish-1500"

@@ -110,6 +110,11 @@ def main(argv: list[str] | None = None) -> None:
 
         play_main(argv[1:])
         return
+    if argv and argv[0] == "board":
+        from pypassant.board.server import main as board_main
+
+        board_main(argv[1:])
+        return
     if argv and argv[0] == "explain":
         if len(argv) < 2:
             sys.exit('usage: pypassant explain "<FEN>"')

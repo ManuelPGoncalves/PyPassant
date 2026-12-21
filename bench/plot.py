@@ -1,10 +1,18 @@
-"""Charts for the README, drawn from the swarm's history and ledger.
+"""Charts for the README.
 
-    python bench/plot.py                       # reads ../pypassant-swarm/state, writes docs/img
-    python bench/plot.py --state PATH --out DIR
+    python bench/plot.py              # reads bench/results (and the live swarm state if present)
+    python bench/plot.py --out DIR
 
-Each chart is written twice, as NAME-light.svg and NAME-dark.svg; the README shows the one
-that matches the reader's theme with a <picture> element. Needs matplotlib:
+* climb: estimated rating of every generation (bench/results/ratings.json, made by
+  bench/rate_generations.py).
+* scorecard: the seed and the latest generation against each rated opponent
+  (bench/results/calibration-*.json, made by bench/calibrate.py).
+* lanes: merged and rejected submissions per lane (the swarm's ledger).
+
+When the swarm's state folder exists, its history and ledger are first copied into
+bench/results/swarm, so the published charts can be redrawn from the repo alone.
+Each chart is written twice, as NAME-light.svg and NAME-dark.svg; the README shows
+the one that matches the reader's theme with a <picture> element. Needs matplotlib:
 `pip install -e ".[plots]"`.
 """
 
@@ -14,6 +22,8 @@ import argparse
 import csv
 import json
 import math
+import re
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -24,7 +34,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Patch, Rectangle  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-DEFAULT_STATE = REPO.parent / "pypassant-swarm" / "state"
+LIVE_STATE = REPO.parent / "pypassant-swarm" / "state"
+RESULTS = REPO / "bench" / "results"
 
 THEMES = {
     "light": {
@@ -35,6 +46,7 @@ THEMES = {
         "axis": "#c2c2c2",
         "blue": "#257de0",
         "orange": "#f47230",
+        "before": "#a6a6a6",
     },
     "dark": {
         "surface": "#191919",
@@ -44,21 +56,11 @@ THEMES = {
         "axis": "#474747",
         "blue": "#338ced",
         "orange": "#e76624",
+        "before": "#6e6e6e",
     },
 }
 
 LANES = ["tactics", "defense", "endgames", "positional", "arbiter", "steward"]
-
-GATES = {
-    "merge": "merge conflict",
-    "diff": "no changes",
-    "paths": "edited outside the rulebook",
-    "tests": "tests failed",
-    "speed": "too slow",
-    "smoke": "failed the smoke match",
-    "size": "steward change didn't shrink it",
-    "judge": "judge error",
-}
 
 WIDTH = 720  # px; SVG units are points at 72 dpi, so 1 pt = 1 px
 LEFT, RIGHT = 64, 24
@@ -84,13 +86,6 @@ def load_ledger(path: Path) -> list[dict]:
     if not path.exists():
         return []
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def gate_label(entry: dict) -> str:
-    if entry.get("gate") == "sprt":
-        inconclusive = "inconclusive" in entry.get("reason", "")
-        return "SPRT: inconclusive" if inconclusive else "SPRT: not stronger"
-    return GATES.get(entry.get("gate", ""), entry.get("gate", "other"))
 
 
 # -- shared styling -------------------------------------------------------------------------------
@@ -191,132 +186,207 @@ def save(fig, out: Path) -> None:
 # -- charts ---------------------------------------------------------------------------------------
 
 
-def chart_hero(history: list[dict], t: dict, out: Path) -> None:
-    """Elo over the seed rulebook against the number of if statements, one point per generation."""
-    pts = []
-    for r in history:
-        elo, ifs = num(r["elo_vs_seed"]), num(r["ifs"])
-        if elo is None or ifs is None:
-            continue
-        lo = num(r["elo_vs_seed_lo"])
-        hi = num(r["elo_vs_seed_hi"])
-        pts.append((ifs, elo, elo if lo is None else lo, elo if hi is None else hi, int(r["gen"])))
-    if not pts:
-        return
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    last = pts[-1]
+def rule_name(entry: dict) -> str:
+    """The rule a merge added or changed, for labels: `forks.py` -> forks."""
+    m = re.search(r"`([a-z_]+)(?:\.py)?`", entry.get("summary", ""))
+    return m.group(1) if m else entry.get("lane", "")
 
-    fig = new_figure(t, 440)
-    if len(pts) == 1:
-        title = f"The seed rulebook: {last[0]:.0f} if statements"
-    else:
-        title = f"Generation {last[4]}: {last[1]:+.0f} Elo, with {last[0]:.0f} if statements"
+
+def chart_climb(ratings: dict, t: dict, out: Path) -> None:
+    """Estimated rating per generation, with the rated opponents it was measured against."""
+    gens = ratings.get("generations", [])
+    if len(gens) < 2:
+        return
+    xs = [g["gen"] for g in gens]
+    ys = [g["rating"] for g in gens]
+    lo = [g["rating"] - g["plus_minus_95"] for g in gens]
+    hi = [g["rating"] + g["plus_minus_95"] for g in gens]
+    first, last = gens[0], gens[-1]
+
+    fig = new_figure(t, 460)
+    heading(
+        fig,
+        t,
+        f"{len(gens) - 1} merged changes took it from about {round(first['rating'], -1)} "
+        f"to about {round(last['rating'], -1)}",
+        f"Estimated rating per generation, from {ratings['games_per_anchor']} games each against "
+        "Maia 1100 and Maia 1300. Band: 95% interval.",
+    )
+    ax = add_axes(fig, top_px=74, bottom_px=52, left_px=56, right_px=96)
+    style(ax, t)
+    anchors = [(1100, "Maia 1100"), (1300, "Maia 1300")]
+    y0 = min(min(lo), 1100) - 25
+    y1 = max(max(hi), 1100) + 40
+    for rating, label in anchors:
+        if y0 <= rating <= y1 + 60:
+            ax.axhline(rating, color=t["muted"], lw=1, ls=(0, (4, 3)), zorder=1)
+            ax.annotate(
+                label,
+                (xs[-1], rating),
+                xytext=(14, 0),
+                textcoords="offset points",
+                va="center",
+                color=t["muted"],
+                fontsize=11,
+                annotation_clip=False,
+            )
+            y1 = max(y1, rating + 20)
+    ax.fill_between(xs, lo, hi, color=t["blue"], alpha=0.16, lw=0, zorder=2)
+    ax.plot(xs, ys, color=t["blue"], lw=2, zorder=3, solid_capstyle="round")
+    dots(ax, t, xs, ys, t["blue"])
+
+    # Name the three biggest steps up.
+    steps = sorted(
+        ((gens[i]["rating"] - gens[i - 1]["rating"], i) for i in range(1, len(gens))), reverse=True
+    )
+    for gain, i in steps[:3]:
+        if gain < 15:
+            continue
+        ax.annotate(
+            f"+ {rule_name(gens[i])}",
+            (xs[i], ys[i]),
+            xytext=(-6, 12),
+            textcoords="offset points",
+            ha="right",
+            color=t["text"],
+            fontsize=10.5,
+        )
+    ax.annotate(
+        f"seed, {first['ifs']} ifs",
+        (xs[0], ys[0]),
+        xytext=(0, -20),
+        textcoords="offset points",
+        ha="left",
+        color=t["text"],
+        fontsize=11,
+    )
+    ax.annotate(
+        f"now, {last['ifs']} ifs",
+        (xs[-1], ys[-1]),
+        xytext=(12, 0),
+        textcoords="offset points",
+        ha="left",
+        va="center",
+        color=t["text"],
+        fontsize=11,
+        fontweight="bold",
+        annotation_clip=False,
+    )
+    ax.set_xlim(xs[0] - 0.4, xs[-1] + 0.4)
+    ax.set_ylim(y0, y1)
+    ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=14))
+    axis_label(ax, t, x="generation (one merged change each)", y="rating")
+    save(fig, out)
+
+
+SCORECARD_ORDER = [
+    ("random", "Random mover"),
+    ("greedy", "Greedy capturer"),
+    ("maia-1100", "Maia 1100"),
+    ("stockfish-1320", "Stockfish 1320"),
+    ("maia-1300", "Maia 1300"),
+    ("maia-1500", "Maia 1500"),
+    ("stockfish-1500", "Stockfish 1500"),
+    ("maia-1700", "Maia 1700"),
+    ("maia-1900", "Maia 1900"),
+    ("stockfish-1700", "Stockfish 1700"),
+    ("stockfish-2000", "Stockfish 2000"),
+]
+
+
+def _scores(calibration: dict) -> dict[str, float]:
+    return {
+        m["anchor"]: m["stats"]["score"]
+        for m in calibration.get("matches", [])
+        if m.get("stats", {}).get("score") is not None
+    }
+
+
+def _verdicts(calibration: dict) -> dict[str, str]:
+    """Per opponent: "beats" or "loses" when the 95% interval clears zero, else "even"."""
+    out = {}
+    for m in calibration.get("matches", []):
+        stats = m.get("stats", {})
+        lo, hi = stats.get("elo_95") or (None, None)
+        if lo is not None and lo > 0:
+            out[m["anchor"]] = "beats"
+        elif hi is not None and hi < 0:
+            out[m["anchor"]] = "loses"
+        elif lo is not None and hi is not None:
+            out[m["anchor"]] = "even"
+        elif stats.get("score") is not None:  # near-perfect scores have an open-ended interval
+            out[m["anchor"]] = "beats" if stats["score"] > 0.5 else "loses"
+    return out
+
+
+def _games(calibration: dict) -> int:
+    counts = [m["stats"]["games"] for m in calibration.get("matches", []) if m.get("stats")]
+    return max(counts) if counts else 0
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def chart_scorecard(calibrations: dict, t: dict, out: Path) -> None:
+    """Score against each opponent: the seed rulebook, then the latest generation."""
+    before, after = _scores(calibrations.get("seed", {})), _scores(calibrations.get("now", {}))
+    rows = [(key, label) for key, label in SCORECARD_ORDER if key in after]
+    if not rows:
+        return
+    row = 30
+    fig = new_figure(t, 128 + row * len(rows))
+    verdict = _verdicts(calibrations.get("now", {}))
+    simple = {"random", "greedy"}  # the unrated bots, named as a group to keep the title short
+    beaten = [label for k, label in rows if verdict.get(k) == "beats" and k not in simple]
+    if any(verdict.get(k) == "beats" for k in simple):
+        beaten.insert(0, "the simple bots")
+    even = [label for k, label in rows if verdict.get(k) == "even"]
+    games = _games(calibrations.get("now", {}))
+    title = f"It beats {_join(beaten)}" if beaten else "Who it beats"
+    if even:
+        title += f", and is now even with {_join(even)}"
     heading(
         fig,
         t,
         title,
-        "One point per merged change, in order. Bars: 95% interval from 200 game pairs vs seed.",
+        f"Score against each opponent (wins plus half the draws), {games} games each. "
+        "Bold: a win beyond the margin of error.",
     )
-    ax = add_axes(fig, top_px=70, bottom_px=52)
-    style(ax, t)
-    ax.axhline(0, color=t["axis"], linewidth=1, zorder=1)
-    ax.vlines(xs, [p[2] for p in pts], [p[3] for p in pts], color=t["blue"], alpha=0.35, lw=2)
-    ax.plot(xs, ys, color=t["blue"], lw=2, zorder=3, solid_capstyle="round")
-    dots(ax, t, xs, ys, t["blue"])
-
-    span_x = max(max(xs) - min(xs), 10)
-    lo_y = min(min(p[2] for p in pts), 0)
-    hi_y = max(max(p[3] for p in pts), 10)
-    pad_y = (hi_y - lo_y) * 0.12
-    ax.set_xlim(min(xs) - span_x * 0.08, max(xs) + span_x * 0.12)
-    ax.set_ylim(lo_y - pad_y, hi_y + pad_y)
-
-    ax.annotate(
-        "seed",
-        (pts[0][0], pts[0][1]),
-        xytext=(-8, -16),
-        textcoords="offset points",
-        ha="right",
-        color=t["text"],
-        fontsize=11,
-    )
-    if len(pts) > 1:
+    h = fig.get_size_inches()[1] * 72
+    for i, (label, color) in enumerate(
+        [("hand-written seed", t["before"]), (calibrations["now_label"], t["blue"])]
+    ):
+        x = 16 + i * 170
+        fig.text((x + 6) / WIDTH, 1 - 70 / h, "●", color=color, fontsize=13, va="center")
+        fig.text((x + 22) / WIDTH, 1 - 70 / h, label, color=t["text"], fontsize=11, va="center")
+    ax = add_axes(fig, top_px=92, bottom_px=36, left_px=128, right_px=64)
+    style(ax, t, grid="x")
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_yticks(range(len(rows)), [label for _, label in rows])
+    ax.tick_params(axis="y", colors=t["text"])
+    ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
+    ax.axvline(0.5, color=t["muted"], lw=1, ls=(0, (4, 3)), zorder=1)
+    for i, (key, _) in enumerate(rows):
+        a = after[key]
+        b = before.get(key)
+        if b is not None:
+            ax.plot([b, a], [i, i], color=t["grid"], lw=4, zorder=2, solid_capstyle="round")
+            dots(ax, t, [b], [i], t["before"], zorder=3)
+        dots(ax, t, [a], [i], t["blue"], zorder=4)
         ax.annotate(
-            f"gen {last[4]}",
-            (last[0], last[1]),
-            xytext=(0, 14),
+            f"{a:.0%}",
+            (1, i),
+            xytext=(10, 0),
             textcoords="offset points",
-            ha="center",
+            va="center",
             color=t["text"],
             fontsize=11,
-            fontweight="bold",
+            fontweight="bold" if verdict.get(key) == "beats" else "normal",
+            annotation_clip=False,
         )
-    axis_label(ax, t, x="if statements in the rulebook", y="Elo vs the seed rulebook")
-    save(fig, out)
-
-
-def chart_progress(history: list[dict], t: dict, out: Path) -> None:
-    """Two panels over generations: Elo vs seed (with its interval) and hidden puzzle accuracy."""
-    gens = [int(r["gen"]) for r in history]
-    elo = [num(r["elo_vs_seed"]) for r in history]
-    lo = [num(r["elo_vs_seed_lo"]) for r in history]
-    hi = [num(r["elo_vs_seed_hi"]) for r in history]
-    puz = [num(r["puzzle_accuracy"]) for r in history]
-
-    fig = new_figure(t, 560)
-    heading(
-        fig,
-        t,
-        "Progress per generation",
-        "A generation is one merged change. Both measures are hidden from the agents.",
-    )
-    top = add_axes(fig, top_px=100, bottom_px=318)
-    bottom = add_axes(fig, top_px=318, bottom_px=52)
-    show_dots = len(gens) <= 40
-
-    keep = [
-        (g, e, a if a is not None else e, b if b is not None else e)
-        for g, e, a, b in zip(gens, elo, lo, hi, strict=True)
-        if e is not None
-    ]
-    style(top, t)
-    if keep:
-        g, e, a, b = zip(*keep, strict=True)
-        top.fill_between(g, a, b, color=t["blue"], alpha=0.16, lw=0)
-        top.plot(g, e, color=t["blue"], lw=2, zorder=3)
-        if show_dots:
-            dots(top, t, g, e, t["blue"])
-    top.axhline(0, color=t["axis"], linewidth=1, zorder=1)
-    top.set_title(
-        "Elo vs the seed rulebook (95% interval)", loc="left", color=t["text"], fontsize=12, pad=10
-    )
-
-    pk = [(g, p) for g, p in zip(gens, puz, strict=True) if p is not None]
-    style(bottom, t)
-    if pk:
-        g, p = zip(*pk, strict=True)
-        bottom.plot(g, p, color=t["blue"], lw=2, zorder=3)
-        if show_dots:
-            dots(bottom, t, g, p, t["blue"])
-        span = max(max(p) - min(p), 4)
-        bottom.set_ylim(min(p) - span * 0.25, max(p) + span * 0.25)
-        bottom.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
-    bottom.set_title(
-        "Hidden puzzles solved (5,000 Lichess puzzles, first move)",
-        loc="left",
-        color=t["text"],
-        fontsize=12,
-        pad=10,
-    )
-
-    xmax = max(gens + [1])
-    for ax in (top, bottom):
-        ax.set_xlim(-0.3, xmax + 0.3)
-        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=10))
-    top.tick_params(labelbottom=False)
-    top.spines["bottom"].set_visible(False)
-    axis_label(bottom, t, x="generation")
     save(fig, out)
 
 
@@ -368,68 +438,57 @@ def chart_lanes(ledger: list[dict], t: dict, out: Path) -> None:
     save(fig, out)
 
 
-def chart_gates(ledger: list[dict], t: dict, out: Path) -> None:
-    """Where rejected submissions stopped, most common gate first."""
-    counts = Counter(gate_label(e) for e in ledger if not e.get("accepted"))
-    if not counts:
-        return
-    items = counts.most_common()
-    row = 34
-    fig = new_figure(t, 100 + row * len(items))
-    heading(
-        fig,
-        t,
-        "Where rejected changes stopped",
-        "The judge's gates run cheapest first: merge, tests, speed, smoke match, then SPRT.",
-    )
-    ax = add_axes(fig, top_px=68, bottom_px=32, left_px=232, right_px=64)
-    style(ax, t, grid="x")
-    ax.spines["bottom"].set_visible(False)
-    ax.set_xlim(0, items[0][1])
-    ax.set_ylim(len(items) - 0.5, -0.5)
-    ax.set_yticks(range(len(items)), [label for label, _ in items])
-    ax.tick_params(axis="y", colors=t["text"])
-    ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=6))
-    for i, (_, n) in enumerate(items):
-        hbar(ax, i, 0, n, t["orange"])
-        ax.annotate(
-            str(n),
-            (n, i),
-            xytext=(8, 0),
-            textcoords="offset points",
-            va="center",
-            color=t["muted"],
-            fontsize=11,
-            annotation_clip=False,
-        )
-    save(fig, out)
-
-
 CHARTS = {
-    "hero": ("history", chart_hero),
-    "progress": ("history", chart_progress),
+    "climb": ("ratings", chart_climb),
+    "scorecard": ("calibrations", chart_scorecard),
     "lanes": ("ledger", chart_lanes),
-    "gates": ("ledger", chart_gates),
 }
+OLD_CHARTS = ("hero", "progress", "gates")
+
+
+def load_data(state: Path) -> dict:
+    snapshot = RESULTS / "swarm"
+    if state.exists():  # refresh the published copy of the swarm's records
+        snapshot.mkdir(parents=True, exist_ok=True)
+        for name in ("history.csv", "ledger.jsonl"):
+            if (state / name).exists():
+                shutil.copyfile(state / name, snapshot / name)
+    ratings = RESULTS / "ratings.json"
+    # The newest full calibration, bench/results/calibration-genN.json, against the seed's.
+    by_gen = {
+        int(m.group(1)): f
+        for f in RESULTS.glob("calibration-gen*.json")
+        if (m := re.fullmatch(r"calibration-gen(\d+)\.json", f.name))
+    }
+    seed = RESULTS / "calibration-seed.json"
+    latest = max(by_gen) if by_gen else None
+    return {
+        "ratings": json.loads(ratings.read_text()) if ratings.exists() else {},
+        "calibrations": {
+            "seed": json.loads(seed.read_text()) if seed.exists() else {},
+            "now": json.loads(by_gen[latest].read_text()) if latest is not None else {},
+            "now_label": f"generation {latest}",
+        },
+        "ledger": load_ledger(snapshot / "ledger.jsonl"),
+    }
 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--state", type=Path, default=DEFAULT_STATE, help="the swarm's state folder")
+    p.add_argument("--state", type=Path, default=LIVE_STATE, help="the swarm's state folder")
     p.add_argument("--out", type=Path, default=REPO / "docs" / "img")
     args = p.parse_args(argv)
     plt.rcParams.update({"svg.fonttype": "path", "font.family": "sans-serif"})
-    data = {
-        "history": load_history(args.state / "history.csv"),
-        "ledger": load_ledger(args.state / "ledger.jsonl"),
-    }
+    data = load_data(args.state)
+    for name in OLD_CHARTS:
+        for mode in THEMES:
+            (args.out / f"{name}-{mode}.svg").unlink(missing_ok=True)
     for name, (source, draw) in CHARTS.items():
         for mode, theme in THEMES.items():
             out = args.out / f"{name}-{mode}.svg"
             draw(data[source], theme, out)
             if out.exists():
                 print(f"wrote {out.relative_to(REPO) if out.is_relative_to(REPO) else out}")
-    print(f"{len(data['history']) - 1} generations, {len(data['ledger'])} verdicts")
 
 
 if __name__ == "__main__":
