@@ -57,29 +57,40 @@ def _inside(path: str, cwd: Path, roots: list[Path]) -> bool:
     return any(p == r or r in p.parents for r in roots)
 
 
+REFUSED = " (refused)"
+
+
 def audit_transcript(transcript: Path, worktree: Path, allowed: list[Path]) -> list[str]:
-    """Tool calls in one session transcript that reach outside `worktree` and `allowed`."""
+    """Tool calls in one session transcript that reach outside `worktree` and `allowed`,
+    or could reach the other line. Calls the harness refused end in REFUSED; any other
+    hit went through and needs a look."""
     roots = [Path(os.path.normpath(r)) for r in (worktree, *allowed)]
-    outside = []
     try:
-        lines = transcript.read_text().splitlines()
-    except OSError:
+        events = [json.loads(line) for line in transcript.read_text().splitlines() if line]
+    except (OSError, json.JSONDecodeError):
         return []
-    for line in lines:
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
+    refused = {
+        block.get("tool_use_id")
+        for event in events
+        if event.get("type") == "user"
+        for block in (event.get("message") or {}).get("content") or []
+        if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("is_error")
+    }
+    outside = []
+    for event in events:
         if event.get("type") != "assistant":
             continue
         for block in (event.get("message") or {}).get("content") or []:
             if not isinstance(block, dict) or block.get("type") != "tool_use":
                 continue
             name, args = block.get("name", ""), block.get("input") or {}
-            for path in _paths(name, args):
-                if not _inside(path, worktree, roots):
-                    outside.append(f"{name}: {path}")
-            outside += _suspicious(name, args)
+            hits = [
+                f"{name}: {path}"
+                for path in _paths(name, args)
+                if not _inside(path, worktree, roots)
+            ] + _suspicious(name, args)
+            suffix = REFUSED if block.get("id") in refused else ""
+            outside += [hit + suffix for hit in hits]
     return outside
 
 
@@ -112,16 +123,20 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     home = args.home or default_home(args.line)
     agents = sorted((home / "state" / "agents").glob("*/"))
-    total = sessions = 0
+    total = through = sessions = 0
     for agent_dir in agents:
         worktree = home / "worktrees" / "agents" / agent_dir.name
         for transcript in sorted((agent_dir / "transcripts").glob("session-*.jsonl")):
             sessions += 1
             for hit in audit_transcript(transcript, worktree, [agent_dir]):
                 total += 1
+                through += not hit.endswith(REFUSED)
                 print(f"{agent_dir.name} {transcript.stem}: {hit}")
-    print(f"{sessions} sessions audited, {total} tool calls outside the agents' own folders")
-    return 1 if total else 0
+    print(
+        f"{sessions} sessions audited: {total} attempts to reach outside the agents' own "
+        f"folders, {total - through} refused, {through} went through"
+    )
+    return 1 if through else 0
 
 
 if __name__ == "__main__":
