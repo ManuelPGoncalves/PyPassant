@@ -2,6 +2,7 @@ import subprocess
 import sys
 
 import chess
+import pytest
 
 
 def run_uci(commands: str) -> list[str]:
@@ -30,13 +31,25 @@ def test_uci_handshake_and_move():
     assert chess.Move.from_uci(best[0].split()[1]) in board.legal_moves
 
 
-def test_uci_position_fen_with_moves():
-    fen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
-    lines = run_uci(f"position fen {fen} moves g1f1 g8h8\ngo\nquit\n")
-    board = chess.Board(fen)
+FEN = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
+
+
+def reply_after_moves() -> tuple[chess.Board, chess.Move]:
+    lines = run_uci(f"position fen {FEN} moves g1f1 g8h8\ngo\nquit\n")
+    board = chess.Board(FEN)
     board.push_uci("g1f1")
     board.push_uci("g8h8")
-    move = chess.Move.from_uci(lines[-1].split()[1])
+    return board, chess.Move.from_uci(lines[-1].split()[1])
+
+
+def test_uci_position_fen_with_moves():
+    board, move = reply_after_moves()
+    assert move in board.legal_moves  # the moves after the FEN were played first
+
+
+@pytest.mark.seeded
+def test_uci_finds_the_mate_after_the_moves():
+    board, move = reply_after_moves()
     board.push(move)
     assert board.is_checkmate()
 
