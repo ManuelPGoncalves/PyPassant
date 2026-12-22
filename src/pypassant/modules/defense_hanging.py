@@ -18,10 +18,10 @@ saves of equal value: we save a piece with a counter-threat rather than by chanc
 
 When nothing of ours is in danger, a quiet move that leaves nothing to be won
 keeps all the material. Those moves are proposed too, at a low priority (1 to 20,
-below every development or tactical rule), so they only decide the move when
-nothing else has an idea. Among them, the move that keeps our pieces busiest
-(most squares attacked in total) is preferred. Without them, a random move
-often hangs a piece.
+plus the same counter-threat bonus when they attack an enemy piece we could win),
+so they only decide the move when nothing else has an idea. Among them, the move
+that keeps our pieces busiest (most squares attacked in total) is preferred.
+Without them, a random move often hangs a piece.
 """
 
 from __future__ import annotations
@@ -105,9 +105,11 @@ def propose(view: BoardView) -> Iterator[Proposal]:
             yield Proposal(move, kept + bonus, _reason(gain, hanging_now, hanging_after, threat))
         elif hanging_after == 0:
             # Nothing is won or lost by this move: it is quiet, and nothing of ours
-            # hangs before or after it, so it keeps all the material.
-            yield Proposal(
-                move,
-                _quiet_priority(after, us),
-                "keeps every piece safe: nothing of ours can be won after this move",
-            )
+            # hangs before or after it, so it keeps all the material. A quiet move
+            # that attacks an enemy piece we could win gets the same counter-threat bonus.
+            threat = _threat(after, us)
+            bonus = min(threat // 50, THREAT_MAX)
+            text = "keeps every piece safe: nothing of ours can be won after this move"
+            if threat > 0:
+                text += f", and threatens {threat / 100:.1f} pawns of theirs"
+            yield Proposal(move, _quiet_priority(after, us) + bonus, text)
