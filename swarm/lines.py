@@ -22,7 +22,13 @@ from swarm.gitops import branch_exists, git, rev
 
 RULEBOOK_DIRS = tuple(p.rstrip("/") for p in ALLOWED_PATHS)
 #: Never on the zero line: they describe or contain the head-start line's rules.
-ZERO_EXCLUDED = ("docs", "bench/results", "swarm/lanes_seeded.py", "README.md")
+ZERO_EXCLUDED = (
+    "docs",
+    "bench/results",
+    "swarm/lanes_seeded.py",
+    "tests/test_tactics.py",  # every test in it is about the seed rules
+    "README.md",
+)
 ZERO_FLAG = ".zero-line"
 ZERO_README = """\
 # PyPassant: the zero line

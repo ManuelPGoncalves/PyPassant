@@ -187,7 +187,7 @@ def save(fig, out: Path) -> None:
 
 
 def rule_name(entry: dict) -> str:
-    """The rule a merge added or changed, for labels: `forks.py` -> forks."""
+    """The rule a merge added or changed, for labels: `some_rule.py` -> some_rule."""
     m = re.search(r"`([a-z_]+)(?:\.py)?`", entry.get("summary", ""))
     return m.group(1) if m else entry.get("lane", "")
 

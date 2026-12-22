@@ -49,17 +49,11 @@ def main() -> None:
         report("SUBMIT: fake first rule: winning captures")
         return
 
-    candidates = [
-        n
-        for n in (
-            "center_control.py",
-            "develop_and_castle.py",
-            "passed_pawns.py",
-            "fake_captures.py",
-        )
-        if (RULES / n).exists()
-    ]
-    target = RULES / rng.choice(candidates)
+    candidates = [p for p in sorted(RULES.glob("*.py")) if not p.name.startswith("_")]
+    if not candidates:
+        report("NO SUBMISSION: no rule to tweak (fake agent)")
+        return
+    target = rng.choice(candidates)
     text = target.read_text()
     numbers = list(re.finditer(r"(?<![\w.])([1-9]\d)(?![\w.])", text))
     if rng.random() < 0.2 or not numbers:

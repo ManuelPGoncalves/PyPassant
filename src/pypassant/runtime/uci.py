@@ -2,7 +2,7 @@
 
 Every move is reported with the rule that chose it::
 
-    info string chosen-by mate_in_one: Qxf7# is checkmate
+    info string chosen-by <rule>: Qxf7# is checkmate
     bestmove h5f7
 """
 
