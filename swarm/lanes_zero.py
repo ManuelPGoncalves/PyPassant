@@ -1,0 +1,70 @@
+"""The zero line: lanes, team and rulebook brief for a swarm that starts from an empty
+rulebook. Nothing here may describe the head-start line's rules."""
+
+from __future__ import annotations
+
+RULEBOOK = """\
+- **The rulebook starts empty.** Every rule in it was written by this swarm. With no \
+rules at all, the engine plays a random legal move.
+- Each `src/pypassant/modules/*.py` (except `arbiter.py`, and files starting with `_`, \
+which are helpers) is a rule module: `propose(view)` yields \
+`Proposal(move, priority: int, reason: str)` from `pypassant.runtime.protocol`. The \
+reason is shown to people playing the engine, so make it plain English.
+- Until someone writes `modules/arbiter.py` (a `choose(view, proposals)` that returns \
+one of the proposals), the runtime plays the proposal with the highest priority. Ties go \
+to the rule whose file name sorts first. Priorities from different rules compete \
+directly, so pick them with the other rules in mind.
+- `src/pypassant/knowledge/` may hold plain data tables (Python or JSON).
+- Work only inside your worktree, your notes and your inbox. Don't look at other \
+folders, branches or repositories: this experiment is about what the swarm builds on its \
+own."""
+
+LANES: dict[str, str] = {
+    "tactics": (
+        "Win material and deliver mate with patterns you can recognise one move ahead: "
+        "captures that come out ahead after all the trades on that square (`view.see`), "
+        "checkmate in one, forks, pins and skewers, discovered attacks, removing a "
+        "defender. While the rulebook is young, the simplest idea that changes real games "
+        "is worth the most."
+    ),
+    "defense": (
+        "Stop losing material and games to things you can check statically on the "
+        "position after our candidate move: pieces left where the opponent wins them "
+        "(`exchange_value`), attacked pieces that should move or be defended, mate in one "
+        "and back-rank threats against our king, king shelter."
+    ),
+    "positional": (
+        "Choose better quiet moves when nothing tactical is going on: development and "
+        "castling, centre control, piece activity, pawn structure, rooks on open files. "
+        "These are small priority nudges, but most moves of a game are quiet ones."
+    ),
+    "arbiter": (
+        "Own `modules/arbiter.py`. It doesn't exist yet: until it does, the runtime plays "
+        "the highest-priority proposal. An arbiter can weigh several rules proposing the "
+        "same move, account for the risk a move takes, and veto blunders. Changes here "
+        "affect every move, so keep them principled."
+    ),
+    "endgames": (
+        "Convert won endings and hold drawn ones: mate with K+Q or K+R against a bare "
+        "king, push passed pawns and promote, activate the king, avoid stalemate when "
+        "ahead."
+    ),
+    "steward": (
+        "Keep the rulebook lean, fast and correct: remove rules that don't pull their "
+        "weight, merge duplicates, simplify, speed up slow rules, fix bugs."
+    ),
+}
+
+# No steward at first: there is nothing to prune yet. Add one with a longer team later.
+TEAM: list[tuple[str, str]] = [
+    ("tactics-a", "tactics"),
+    ("defense-a", "defense"),
+    ("positional-a", "positional"),
+    ("arbiter", "arbiter"),
+    ("tactics-b", "tactics"),
+    ("defense-b", "defense"),
+    ("endgames-a", "endgames"),
+    ("positional-b", "positional"),
+    ("tactics-c", "tactics"),
+    ("defense-c", "defense"),
+]

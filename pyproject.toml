@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pypassant"
+version = "0.1.0"
+description = "A chess engine made of if/else rules: no search, no weights. Grown by a swarm of AI agents."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["chess>=1.10"]
+keywords = ["chess", "uci", "engine", "rule-based", "agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Games/Entertainment :: Board Games",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/ManuelPGoncalves/pypassant"
+Issues = "https://github.com/ManuelPGoncalves/pypassant/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+plots = ["matplotlib>=3.8"]
+
+[project.scripts]
+pypassant = "pypassant.runtime.uci:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pypassant"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
