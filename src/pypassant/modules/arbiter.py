@@ -34,8 +34,16 @@ def risk(view: BoardView, move: chess.Move) -> int:
     return worst
 
 
+CHECK_TIE_BREAK = True
+
+
 def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
-    """Every proposal, best first. Equal scores keep the order they were proposed in."""
+    """Every proposal, best first.
+
+    Equal scores go to a checking move first: the opponent must answer the check, so
+    it cannot use that turn to win something back. Otherwise they keep the order
+    they were proposed in.
+    """
     ranked = []
     for p in proposals:
         at_risk = risk(view, p.move)
@@ -45,6 +53,10 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
             else "no risk to our other pieces"
         )
         ranked.append(Ranked(p.priority - at_risk, p, note))
+    if CHECK_TIE_BREAK:
+        return sorted(
+            ranked, key=lambda r: (-r.score, not view.gives_check(r.proposal.move))
+        )
     return sorted(ranked, key=lambda r: -r.score)
 
 
