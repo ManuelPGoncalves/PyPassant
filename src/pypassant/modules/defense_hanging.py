@@ -13,6 +13,13 @@ a move is proposed when it keeps material: it saves a piece that is attacked,
 defends one, or wins material without leaving anything else to be won.
 The priority is the material kept, in centipawns, so it competes with other
 rules on the same scale.
+
+When nothing of ours is in danger, a quiet move that leaves nothing to be won
+keeps all the material. Those moves are proposed too, at a low priority (1 to 20,
+below every development or tactical rule), so they only decide the move when
+nothing else has an idea. Among them, the move that keeps our pieces busiest
+(most squares attacked in total) is preferred. Without them, a random move
+often hangs a piece.
 """
 
 from __future__ import annotations
@@ -25,6 +32,9 @@ from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
 
 LANE = "defense"
+
+#: Quiet moves that keep everything score 1 + activity // 4, capped at this.
+QUIET_MAX = 19
 
 
 def _balance(view: BoardView, us: chess.Color) -> int:
@@ -40,6 +50,12 @@ def _most_lost(view: BoardView, us: chess.Color) -> int:
         if view.is_attacked_by(them, square):
             worst = max(worst, view.exchange_value(square, by=them))
     return worst
+
+
+def _quiet_priority(view: BoardView, us: chess.Color) -> int:
+    """Low priority for a quiet, safe move: more squares attacked by our pieces ranks higher."""
+    activity = sum(len(view.attacks(square)) for square in view.occupied_by(us))
+    return 1 + min(activity // 4, QUIET_MAX)
 
 
 def _reason(gain: int, hanging_now: int, hanging_after: int) -> str:
@@ -59,15 +75,18 @@ def propose(view: BoardView) -> Iterator[Proposal]:
     balance = _balance(view, us)
     hanging_now = _most_lost(view, us)
     for move in view.legal_moves:
-        # With nothing hanging, a quiet move (no capture, no promotion) can keep
-        # no material, so skip the look-ahead for it.
-        if hanging_now == 0 and not view.is_capture(move) and not move.promotion:
-            continue
         after = view.after(move)
         gain = _balance(after, us) - balance
         hanging_after = _most_lost(after, us)
         # Material kept compared with standing still, where we lose `hanging_now`.
         kept = gain + hanging_now - hanging_after
-        if kept <= 0:
-            continue
-        yield Proposal(move, kept, _reason(gain, hanging_now, hanging_after))
+        if kept > 0:
+            yield Proposal(move, kept, _reason(gain, hanging_now, hanging_after))
+        elif hanging_after == 0:
+            # Nothing is won or lost by this move: it is quiet, and nothing of ours
+            # hangs before or after it, so it keeps all the material.
+            yield Proposal(
+                move,
+                _quiet_priority(after, us),
+                "keeps every piece safe: nothing of ours can be won after this move",
+            )
