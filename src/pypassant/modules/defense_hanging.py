@@ -12,7 +12,9 @@ Compared with standing still (where the opponent takes what is hanging now),
 a move is proposed when it keeps material: it saves a piece that is attacked,
 defends one, or wins material without leaving anything else to be won.
 The priority is the material kept, in centipawns, so it competes with other
-rules on the same scale.
+rules on the same scale. A keeping move that also attacks an enemy piece we
+could win gets a small bonus (up to THREAT_MAX), which mostly decides between
+saves of equal value: we save a piece with a counter-threat rather than by chance.
 
 When nothing of ours is in danger, a quiet move that leaves nothing to be won
 keeps all the material. Those moves are proposed too, at a low priority (1 to 20,
@@ -36,6 +38,9 @@ LANE = "defense"
 #: Quiet moves that keep everything score 1 + activity // 4, capped at this.
 QUIET_MAX = 19
 
+#: Most a saving move can add to its priority for attacking an enemy piece.
+THREAT_MAX = 20
+
 
 def _balance(view: BoardView, us: chess.Color) -> int:
     """Our material minus theirs, in centipawns."""
@@ -58,16 +63,30 @@ def _quiet_priority(view: BoardView, us: chess.Color) -> int:
     return 1 + min(activity // 4, QUIET_MAX)
 
 
-def _reason(gain: int, hanging_now: int, hanging_after: int) -> str:
+def _threat(view: BoardView, us: chess.Color) -> int:
+    """The most material we could win from an enemy piece on our next move (0 if none)."""
+    best = 0
+    for square in view.occupied_by(not us):
+        if view.piece_type_at(square) == chess.KING or not view.is_attacked_by(us, square):
+            continue
+        best = max(best, view.exchange_value(square, by=us))
+    return best
+
+
+def _reason(gain: int, hanging_now: int, hanging_after: int, threat: int) -> str:
     if gain > 0:
-        return (
+        text = (
             f"wins {gain / 100:.1f} pawns of material, and the most the opponent "
             f"can then take is {hanging_after / 100:.1f} pawns"
         )
-    return (
-        "stops the opponent winning material: the most they can take falls "
-        f"from {hanging_now / 100:.1f} to {hanging_after / 100:.1f} pawns"
-    )
+    else:
+        text = (
+            "stops the opponent winning material: the most they can take falls "
+            f"from {hanging_now / 100:.1f} to {hanging_after / 100:.1f} pawns"
+        )
+    if threat > 0:
+        text += f", and threatens {threat / 100:.1f} pawns of theirs"
+    return text
 
 
 def propose(view: BoardView) -> Iterator[Proposal]:
@@ -81,7 +100,9 @@ def propose(view: BoardView) -> Iterator[Proposal]:
         # Material kept compared with standing still, where we lose `hanging_now`.
         kept = gain + hanging_now - hanging_after
         if kept > 0:
-            yield Proposal(move, kept, _reason(gain, hanging_now, hanging_after))
+            threat = _threat(after, us)
+            bonus = min(threat // 50, THREAT_MAX)
+            yield Proposal(move, kept + bonus, _reason(gain, hanging_now, hanging_after, threat))
         elif hanging_after == 0:
             # Nothing is won or lost by this move: it is quiet, and nothing of ours
             # hangs before or after it, so it keeps all the material.
