@@ -21,9 +21,10 @@ TOOLS_ZERO = """\
 outside the working tree: open them with Read.
 - Bash works, in don't-ask mode, for these commands only: `make test`, \
 `.venv/bin/python swarm/tools/practice.py ...`, `.venv/bin/python swarm/tools/quickmatch.py`, \
-`.venv/bin/pypassant explain "<FEN>"`, and exactly `git status`, `git diff` or \
-`git diff --stat` (you are already in your worktree). Run ONE command per call: no `;`, \
-`&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
+`.venv/bin/pypassant explain "<FEN>"`, and `.venv/bin/python swarm/tools/changes.py` \
+(your changed and new files, and the diff; there is no git). You are already in your \
+worktree. Run ONE command per call: no `;`, `&&`, `|`, loops or redirects such as \
+`2>&1` or `> file`. Those calls are refused.
 """
 
 SYSTEM = """\

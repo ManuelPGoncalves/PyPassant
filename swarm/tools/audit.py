@@ -14,11 +14,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
 
 PATH_KEYS = ("file_path", "path", "notebook_path")
+# Rule code that reaches for these could read the other line at run time, which no
+# permission rule can stop, so a written .py file that mentions one is flagged.
+CODE_MARKERS = re.compile(
+    r"pypassant-swarm(?!-zero)|pypassant-backup|head-start|/Users/|~/|\.\./"
+    r"|\bsubprocess\b|\bos\.system\b|\bgit\b"
+)
 
 
 def _paths(name: str, args: dict) -> list[str]:
@@ -72,7 +79,25 @@ def audit_transcript(transcript: Path, worktree: Path, allowed: list[Path]) -> l
             for path in _paths(name, args):
                 if not _inside(path, worktree, roots):
                     outside.append(f"{name}: {path}")
+            outside += _suspicious(name, args)
     return outside
+
+
+def _suspicious(name: str, args: dict) -> list[str]:
+    """Attempts that stay inside the worktree but could still reach the other line: any
+    git command (the repository is shared), and rule code that names another folder."""
+    hits = []
+    command = args.get("command")
+    if name == "Bash" and isinstance(command, str) and re.search(r"(^|[\s;&|/])git\b", command):
+        hits.append(f"Bash: git command: {command[:120]}")
+    path = str(args.get("file_path") or "")
+    if name in ("Write", "Edit", "MultiEdit") and path.endswith(".py"):
+        text = " ".join(str(args.get(k) or "") for k in ("content", "new_string")) + " ".join(
+            str(e.get("new_string", "")) for e in args.get("edits") or []
+        )
+        for m in sorted({m.group(0) for m in CODE_MARKERS.finditer(text)}):
+            hits.append(f"{name}: {path} mentions {m!r}")
+    return hits
 
 
 def main(argv: list[str] | None = None) -> int:

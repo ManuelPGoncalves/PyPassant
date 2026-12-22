@@ -22,8 +22,8 @@ this checkout; candidates, and the tests the judge runs, come from the line's br
 `python -m swarm init-zero` creates the `zero` branch from `main` without the rulebook,
 the docs or the results. It shares no history with `main`, so tooling fixes reach it
 with `python -m swarm sync-tooling --line zero` (between runs only). On the zero line
-agents get fewer tools (no shell reads, `git diff` only against their own work), are
-denied reads of the other line's folders, and every session's transcript is kept in
+agents get fewer tools (no shell reads and no git; `swarm/tools/changes.py` shows their
+own changes), are denied reads of the other line's folders, and every session's transcript is kept in
 `state/agents/<name>/transcripts/`. `python swarm/tools/audit.py` lists any path a
 session touched outside its worktree. Each zero-line merge also plays the head-start
 seed, a live "has it passed the hand-written rulebook yet?" signal.

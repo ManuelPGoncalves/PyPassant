@@ -47,8 +47,10 @@ ALLOWED_TOOLS = [
 DISALLOWED_TOOLS = ["WebFetch", "WebSearch", "Agent", "Bash(git show:*)", "Bash(git log:*)"]
 
 # The zero line starts from an empty rulebook, and the head-start line's rules sit in the
-# same repo and on the same disk. Its agents get no free-form shell (no cat, ls, python -c,
-# pytest or git with arguments: `git diff head-start` would print the seed's rules), and
+# same repo and on the same disk. Its agents get no free-form shell (no cat, ls, python -c
+# or pytest) and no git at all: Claude Code approves read-only git commands by itself, and
+# `git diff head-start` reads the seed's rules from the shared object store (an isolation
+# probe showed it). swarm/tools/changes.py shows an agent its own changes instead. They
 # may not read or write the main checkout, the head-start swarm or the backups.
 ZERO_ALLOWED_TOOLS = [
     "Read",
@@ -63,10 +65,9 @@ ZERO_ALLOWED_TOOLS = [
     "Bash(.venv/bin/python swarm/tools/quickmatch.py)",
     "Bash(.venv/bin/python swarm/tools/quickmatch.py:*)",
     "Bash(.venv/bin/pypassant explain:*)",
-    "Bash(git status)",
-    "Bash(git diff)",
-    "Bash(git diff --stat)",
+    "Bash(.venv/bin/python swarm/tools/changes.py)",
 ]
+ZERO_DISALLOWED_TOOLS = ["Bash(git:*)"]
 OFF_LIMITS = [REPO, default_home("head-start"), REPO.parent / "pypassant-backup-*"]
 
 
@@ -75,7 +76,7 @@ def tools_for(settings) -> tuple[list[str], list[str]]:
     if not settings.zero:
         return ALLOWED_TOOLS, DISALLOWED_TOOLS
     denied = [f"{tool}(/{path}/**)" for path in OFF_LIMITS for tool in ("Read", "Edit", "Write")]
-    return ZERO_ALLOWED_TOOLS, DISALLOWED_TOOLS + denied
+    return ZERO_ALLOWED_TOOLS, DISALLOWED_TOOLS + ZERO_DISALLOWED_TOOLS + denied
 
 
 MODEL_NAMES = {
