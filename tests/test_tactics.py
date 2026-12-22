@@ -5,6 +5,8 @@ import pytest
 
 from pypassant.runtime.view import BoardView
 
+pytestmark = pytest.mark.seeded
+
 
 def play(engine, fen: str) -> tuple[chess.Board, chess.Move]:
     board = chess.Board(fen)

@@ -10,12 +10,30 @@ PyPassant's rulebook, one judged change at a time.
 .venv/bin/python -m swarm stop      # stop within a few seconds
 ```
 
+**Lines.** A line is one attempt, with its own branch and its own home:
+
+| Line | Starts from | Branch | Home |
+|---|---|---|---|
+| `head-start` (default) | the 52-if seed rulebook Claude wrote before the swarm | `head-start` | `../pypassant-swarm/` |
+| `zero` | an empty rulebook: a random mover | `zero` (no shared history) | `../pypassant-swarm-zero/` |
+
+Pick one with `--line` on `run`, `status` and `stop`. The swarm code always runs from
+this checkout; candidates, and the tests the judge runs, come from the line's branch.
+`python -m swarm init-zero` creates the `zero` branch from `main` without the rulebook,
+the docs or the results. It shares no history with `main`, so tooling fixes reach it
+with `python -m swarm sync-tooling --line zero` (between runs only). On the zero line
+agents get fewer tools (no shell reads, `git diff` only against their own work), are
+denied reads of the other line's folders, and every session's transcript is kept in
+`state/agents/<name>/transcripts/`. `python swarm/tools/audit.py` lists any path a
+session touched outside its worktree. Each zero-line merge also plays the head-start
+seed, a live "has it passed the hand-written rulebook yet?" signal.
+
 **How it works.** Every agent has a lane (tactics, defense, endgames, positional, the
 arbiter, or steward), its own git worktree and a notes file that is its only memory.
 Each session is a fresh headless `claude -p` run that starts from the current
-`swarm/main`, makes one change to `src/pypassant/modules/` or `src/pypassant/knowledge/`,
+line's branch, makes one change to `src/pypassant/modules/` or `src/pypassant/knowledge/`,
 and ends with `SUBMIT:` or `NO SUBMISSION:`. Submissions queue for the **judge**, the only
-way into `swarm/main`. It checks, cheapest first: merge cleanly, only rulebook files,
+way onto that branch. It checks, cheapest first: merge cleanly, only rulebook files,
 tests, speed, a legality smoke match, then an SPRT match against the current rulebook
 (H0 +0 / H1 +20 Elo, up to 1,500 game pairs). Lower `--elo1` once gains get small: a
 tighter bound catches smaller improvements but needs more games per verdict. An agent
@@ -23,7 +41,7 @@ waits, spending nothing, until its verdict, including games it lost, lands in it
 No peer votes: PyBot's report found a strict measurable gate beat voting and hierarchy.
 
 After every merge the judge runs a **hidden benchmark** the agents never see:
-5,000 Lichess puzzles and a fixed 400-game match against the seed rulebook. That is
+5,000 Lichess puzzles and a fixed 400-game match against the line's first rulebook. That is
 the data behind the README's plots (`<home>/state/history.csv`).
 
 **When it stops.** At the first of: 8 hours (`--hours`), 25 rejections in a row
@@ -33,11 +51,11 @@ A swarm run in the foreground stops when its terminal closes; use `--detach` for
 Hitting the Claude usage limit pauses every agent (10, 20, 40, then 60 minutes)
 rather than stopping.
 
-**Where things live.** Outside the repo, in `../pypassant-swarm/` (`--home`):
+**Where things live.** Outside the repo, in the line's home (`--home`):
 `worktrees/` (agents, judge, base, seed), `state/` (`run.log`, `ledger.jsonl` with every
 verdict, `history.csv`, `status.json`, and `agents/<name>/` with NOTES, INBOX and
-session logs). Merges land on the `swarm/main` branch; merging that into `main` is a
-human decision.
+session logs). Merges land on the line's branch; agents work on local
+`agents/<line>/<name>` branches. Merging a line into `main` is a human decision.
 
 **Auth and cost.** By default, agents run on whatever the `claude` CLI is logged in
 with, and the orchestrator removes `ANTHROPIC_API_KEY` from their environment so a

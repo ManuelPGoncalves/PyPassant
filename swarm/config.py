@@ -4,69 +4,32 @@ from __future__ import annotations
 
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 REPO = Path(__file__).resolve().parents[1]
 PYTHON = REPO / ".venv" / "bin" / "python"
-INTEGRATION = "swarm/main"
 ALLOWED_PATHS = ("src/pypassant/modules/", "src/pypassant/knowledge/")
 HIDDEN_PUZZLES = REPO / "bench" / "puzzles" / "lichess_sample.csv"
 
-LANES: dict[str, str] = {
-    "tactics": (
-        "Win material and deliver mate with patterns you can recognise from one move ahead: "
-        "forks (one move attacking two valuable targets), pins and skewers, discovered "
-        "attacks, removing a defender, and mate-in-2 patterns that can be recognised "
-        "statically. Today the engine solves 23% of fork puzzles and 28% of mate-in-2 puzzles."
-    ),
-    "defense": (
-        "Stop losing to what the engine can't see because it never looks at the opponent's "
-        "replies: mating threats against our king (back-rank weakness; knight checks next to "
-        "a hemmed-in king - we lost a game to Nd6# with our own knights boxing in our king), "
-        "forks and pins against our pieces, king shelter (pawn shield, castling, not walking "
-        "the king), defending attacked pieces. Express threats as static patterns on the "
-        "position after our candidate move."
-    ),
-    "endgames": (
-        "Convert wins and hold draws: mating with K+Q and K+R against a bare king "
-        "(endgame_mopup.py), king activity, passed pawns and promotion races (the rule of the "
-        "square), rooks behind passed pawns, avoiding stalemate and the 50-move rule when "
-        "ahead, opposition in king-and-pawn endings."
-    ),
-    "positional": (
-        "Play better quiet moves when nothing tactical is going on: piece activity and "
-        "mobility, development and castling, centre control, rooks on open files and the 7th "
-        "rank, outposts, pawn structure (avoid isolated and doubled pawns), keeping good "
-        "pieces. These are small priority nudges; many games are decided by quiet moves."
-    ),
-    "arbiter": (
-        "Own modules/arbiter.py: how proposals become one move. Ideas: combine several "
-        "modules proposing the same move (today only the best priority counts), better risk "
-        "accounting (two pieces attacked at once, pinned defenders, checks), vetoes for "
-        "moves that walk into obvious mating patterns, calibrating priorities across "
-        "modules. Changes here affect every move, so keep them principled."
-    ),
-    "steward": (
-        "Keep the rulebook lean, fast and correct. Remove rules that don't pull their weight "
-        "(measured example: switching off escape_threat scored -1 Elo [-9, +8], so it looks "
-        "redundant with the arbiter's risk check), merge duplicates, simplify, speed up slow "
-        "rules (faster moves mean more games per test), fix bugs."
-    ),
-}
+#: Each line is one approach, grown on its own integration branch of the same name.
+#: head-start grows the hand-written seed; zero starts from an empty rulebook.
+LINES = ("head-start", "zero")
 
-TEAM: list[tuple[str, str]] = [
-    ("tactics-a", "tactics"),
-    ("defense-a", "defense"),
-    ("endgames-a", "endgames"),
-    ("positional-a", "positional"),
-    ("arbiter", "arbiter"),
-    ("steward", "steward"),
-    ("tactics-b", "tactics"),
-    ("defense-b", "defense"),
-    ("endgames-b", "endgames"),
-    ("positional-b", "positional"),
-]
+
+def default_home(line: str) -> Path:
+    """Where a line's swarm keeps its worktrees and state."""
+    return REPO.parent / ("pypassant-swarm" if line == "head-start" else f"pypassant-swarm-{line}")
+
+
+def line_profile(line: str) -> ModuleType:
+    """The lane notes, team and rulebook brief of a line."""
+    if line == "zero":
+        from swarm import lanes_zero as profile
+    else:
+        from swarm import lanes_seeded as profile
+    return profile
 
 
 def find_claude() -> str:
@@ -90,7 +53,8 @@ def find_claude() -> str:
 
 @dataclass
 class Settings:
-    home: Path = field(default_factory=lambda: REPO.parent / "pypassant-swarm")
+    line: str = "head-start"
+    home: Path | None = None  # default_home(line)
     agents: int = 10
     model: str = "claude-haiku-5-5"
     effort: str = "xhigh"
@@ -111,6 +75,34 @@ class Settings:
     claude_bin: str = ""
     fake: bool = False  # scripted agents instead of Claude (for testing the plumbing)
     api_key: bool = False  # bill ANTHROPIC_API_KEY instead of the `claude` login
+
+    def __post_init__(self) -> None:
+        if self.line not in LINES:
+            raise ValueError(f"unknown line {self.line!r}: choose from {', '.join(LINES)}")
+        if self.home is None:
+            self.home = default_home(self.line)
+
+    @property
+    def integration(self) -> str:
+        """The branch this line's merges land on."""
+        return self.line
+
+    @property
+    def zero(self) -> bool:
+        return self.line == "zero"
+
+    def agent_branch(self, agent: str) -> str:
+        return f"agents/{self.line}/{agent}"
+
+    @property
+    def reference(self) -> Path | None:
+        """A fixed engine the zero line is measured against after each merge: the
+        head-start line's generation 0, the hand-written seed. It lives in the other
+        line's home, which the zero line's agents are not allowed to read."""
+        if not self.zero:
+            return None
+        tree = default_home("head-start") / "worktrees" / "seed"
+        return tree if (tree / "src" / "pypassant").exists() else None
 
     @property
     def state(self) -> Path:

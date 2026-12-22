@@ -1,6 +1,7 @@
 import chess
 import pytest
 
+from pypassant.runtime import default_arbiter
 from pypassant.runtime.engine import Engine
 from pypassant.runtime.loader import RuleModule, discover
 from pypassant.runtime.protocol import Proposal
@@ -55,6 +56,7 @@ def test_exchange_value_for_the_side_not_to_move():
     assert view.exchange_value(chess.D5, by=chess.WHITE) == 0  # own piece
 
 
+@pytest.mark.seeded
 def test_discover_finds_rules_and_arbiter():
     rules, arbiter = discover()
     names = [r.name for r in rules]
@@ -62,6 +64,35 @@ def test_discover_finds_rules_and_arbiter():
     assert "arbiter" not in names
     assert not any(n.startswith("_") for n in names)
     assert callable(arbiter.choose)
+
+
+def test_empty_rulebook_is_a_random_but_repeatable_mover(tmp_path, monkeypatch):
+    (tmp_path / "emptyrules").mkdir()
+    (tmp_path / "emptyrules" / "__init__.py").write_text("")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    rules, arbiter = discover("emptyrules")
+    assert rules == [] and arbiter is default_arbiter
+
+    engine = Engine("emptyrules")
+    first = engine.choose(chess.Board())
+    assert first.fallback and first.module == "runtime"
+    assert "no rule proposed" in first.reason
+    assert engine.choose(chess.Board()).move == first.move  # same position, same move
+
+    # Across positions it is not stuck on one fixed choice (such as the first legal move).
+    board, picks = chess.Board(), set()
+    for _ in range(12):
+        move = engine.choose(board).move
+        picks.add(move == sorted(board.legal_moves, key=lambda m: m.uci())[0])
+        board.push(move)
+    assert picks == {True, False}
+
+
+def test_default_arbiter_plays_the_highest_priority_first_on_ties():
+    e4, d4, c4 = (chess.Move.from_uci(m) for m in ("e2e4", "d2d4", "c2c4"))
+    proposals = [Proposal(c4, 1, "c4"), Proposal(e4, 7, "e4"), Proposal(d4, 7, "d4")]
+    assert default_arbiter.choose(BoardView(chess.Board()), proposals).move == e4
+    assert default_arbiter.choose(BoardView(chess.Board()), []) is None
 
 
 class _BrokenArbiter:

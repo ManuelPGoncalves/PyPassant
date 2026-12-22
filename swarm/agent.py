@@ -1,6 +1,6 @@
 """One swarm agent: a loop of fresh headless Claude Code sessions in its own worktree.
 
-Each session starts from the current swarm/main, edits the rulebook, and ends
+Each session starts from the tip of its line's branch, edits the rulebook, and ends
 with `SUBMIT: ...` or `NO SUBMISSION: ...`. A submission is committed and queued
 for the judge; the agent then sleeps (spending nothing) until its verdict arrives.
 """
@@ -16,11 +16,13 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 from swarm import prompts
-from swarm.config import ALLOWED_PATHS, INTEGRATION, REPO
+from swarm.config import ALLOWED_PATHS, REPO, default_home, line_profile
 from swarm.gitops import git, rev
 from swarm.judge import Submission
+from swarm.tools.audit import audit_transcript
 
 log = logging.getLogger("swarm.agent")
 
@@ -44,6 +46,44 @@ ALLOWED_TOOLS = [
 ]
 DISALLOWED_TOOLS = ["WebFetch", "WebSearch", "Agent", "Bash(git show:*)", "Bash(git log:*)"]
 
+# The zero line starts from an empty rulebook, and the head-start line's rules sit in the
+# same repo and on the same disk. Its agents get no free-form shell (no cat, ls, python -c,
+# pytest or git with arguments: `git diff head-start` would print the seed's rules), and
+# may not read or write the main checkout, the head-start swarm or the backups.
+ZERO_ALLOWED_TOOLS = [
+    "Read",
+    "Edit",
+    "Write",
+    "Glob",
+    "Grep",
+    "Bash(make test)",
+    "Bash(make test:*)",
+    "Bash(.venv/bin/python swarm/tools/practice.py)",
+    "Bash(.venv/bin/python swarm/tools/practice.py:*)",
+    "Bash(.venv/bin/python swarm/tools/quickmatch.py)",
+    "Bash(.venv/bin/python swarm/tools/quickmatch.py:*)",
+    "Bash(.venv/bin/pypassant explain:*)",
+    "Bash(git status)",
+    "Bash(git diff)",
+    "Bash(git diff --stat)",
+]
+OFF_LIMITS = [REPO, default_home("head-start"), REPO.parent / "pypassant-backup-*"]
+
+
+def tools_for(settings) -> tuple[list[str], list[str]]:
+    """The allowed and disallowed tools for an agent of this line."""
+    if not settings.zero:
+        return ALLOWED_TOOLS, DISALLOWED_TOOLS
+    denied = [f"{tool}(/{path}/**)" for path in OFF_LIMITS for tool in ("Read", "Edit", "Write")]
+    return ZERO_ALLOWED_TOOLS, DISALLOWED_TOOLS + denied
+
+
+MODEL_NAMES = {
+    "claude-haiku-5-5": "Claude Haiku 5.5",
+    "claude-sonnet-5-5": "Claude Sonnet 5.5",
+    "claude-opus-5-5": "Claude Opus 5.5",
+}
+
 # Environment variables of *this* Claude Code session that must not leak into the agents'.
 SESSION_VARS = re.compile(
     r"^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_VERSION|ANTHROPIC_API_KEY)$"
@@ -62,7 +102,7 @@ class AgentWorker(threading.Thread):
         self.dir = self.settings.state / "agents" / name
         self.notes = self.dir / "NOTES.md"
         self.inbox = self.dir / "INBOX.md"
-        self.branch = f"swarm/agent/{name}"
+        self.branch = self.settings.agent_branch(name)
         self.session = 0
         self.pending: Submission | None = None
         self.verdict_ready = threading.Event()
@@ -78,7 +118,14 @@ class AgentWorker(threading.Thread):
             self.notes.write_text(f"# Notes of {self.agent} ({self.lane})\n\n(nothing yet)\n")
         if not self.wt.exists():
             self.wt.parent.mkdir(parents=True, exist_ok=True)
-            git("worktree", "add", "--no-checkout", "--detach", str(self.wt), INTEGRATION)
+            git(
+                "worktree",
+                "add",
+                "--no-checkout",
+                "--detach",
+                str(self.wt),
+                self.settings.integration,
+            )
             git(
                 "sparse-checkout",
                 "set",
@@ -88,13 +135,13 @@ class AgentWorker(threading.Thread):
                 "!/bench/results/",
                 cwd=self.wt,
             )
-        git("checkout", "-f", "-B", self.branch, INTEGRATION, cwd=self.wt)
+        git("checkout", "-f", "-B", self.branch, self.settings.integration, cwd=self.wt)
         venv = self.wt / ".venv"
         if not venv.exists():
             venv.symlink_to(REPO / ".venv")
 
     def reset_to_main(self) -> str:
-        git("checkout", "-f", "-B", self.branch, INTEGRATION, cwd=self.wt)
+        git("checkout", "-f", "-B", self.branch, self.settings.integration, cwd=self.wt)
         git("clean", "-fd", "-q", cwd=self.wt)
         return rev("HEAD", cwd=self.wt)
 
@@ -154,6 +201,16 @@ class AgentWorker(threading.Thread):
             ][:10],
             "result": (result.get("result") or "")[:400],
         }
+        transcript = self.transcript_path()
+        outside = audit_transcript(transcript, self.wt, [self.dir])
+        if outside:
+            record["outside"] = outside[:20]
+            log.warning(
+                "%s session %s reached outside its folders: %s",
+                self.agent,
+                self.session,
+                "; ".join(outside[:5]),
+            )
         with open(self.dir / "sessions.jsonl", "a") as f:
             f.write(json.dumps(record) + "\n")
         self.swarm.record_session(self.agent, record)
@@ -197,7 +254,8 @@ class AgentWorker(threading.Thread):
                     "-q",
                     "-m",
                     f"{summary}\n\nlane: {self.lane}, session {self.session}\n\n"
-                    "Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>",
+                    f"Co-Authored-By: {MODEL_NAMES.get(self.settings.model, self.settings.model)} "
+                    "<noreply@anthropic.com>",
                 ],
                 cwd=self.wt,
                 env=env,
@@ -232,6 +290,7 @@ class AgentWorker(threading.Thread):
             session=self.session,
             name=self.agent,
             lane=self.lane,
+            lane_brief=line_profile(self.settings.line).LANES[self.lane],
             gen=self.swarm.generation,
             merged=self.swarm.merged,
             rejected=self.swarm.rejected,
@@ -249,6 +308,7 @@ class AgentWorker(threading.Thread):
                 "SWARM_AGENT": self.agent,
             }
         )
+        allowed, disallowed = tools_for(self.settings)
         if self.settings.fake:
             cmd = [sys.executable, str(REPO / "swarm" / "tools" / "fake_agent.py")]
         else:
@@ -261,7 +321,8 @@ class AgentWorker(threading.Thread):
                 "--effort",
                 self.settings.effort,
                 "--output-format",
-                "json",
+                "stream-json",
+                "--verbose",
                 "--permission-mode",
                 "dontAsk",
                 "--permission-prompts",
@@ -272,11 +333,12 @@ class AgentWorker(threading.Thread):
                 "--add-dir",
                 str(self.dir),
                 "--allowedTools",
-                *ALLOWED_TOOLS,
+                *allowed,
                 "--disallowedTools",
-                *DISALLOWED_TOOLS,
+                *disallowed,
             ]
-        out_path = self.dir / "last_session.json"
+        out_path = self.transcript_path()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         err_path = self.dir / "last_session.err"
         with open(out_path, "w") as out, open(err_path, "w") as err:
             self.proc = subprocess.Popen(
@@ -298,16 +360,36 @@ class AgentWorker(threading.Thread):
                     break
                 time.sleep(1)
         self.proc = None
+        result = self.final_result(out_path)
+        if result is not None:
+            (self.dir / "last_session.json").write_text(json.dumps(result))
+            return result
+        tail = err_path.read_text()[-500:] if err_path.exists() else ""
+        timed_out = time.time() - start > self.settings.session_timeout
+        return {
+            "is_error": True,
+            "subtype": "timeout" if timed_out else "crash",
+            "result": tail,
+        }
+
+    def transcript_path(self) -> Path:
+        return self.dir / "transcripts" / f"session-{self.session:03d}.jsonl"
+
+    @staticmethod
+    def final_result(transcript: Path) -> dict | None:
+        """The session's `result` event: the last line of a stream-json transcript."""
         try:
-            return json.loads(out_path.read_text())
-        except (json.JSONDecodeError, OSError):
-            tail = err_path.read_text()[-500:] if err_path.exists() else ""
-            timed_out = time.time() - start > self.settings.session_timeout
-            return {
-                "is_error": True,
-                "subtype": "timeout" if timed_out else "crash",
-                "result": tail,
-            }
+            lines = transcript.read_text().splitlines()
+        except OSError:
+            return None
+        for line in reversed(lines):
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "result":
+                return event
+        return None
 
     def kill(self) -> None:
         proc = self.proc

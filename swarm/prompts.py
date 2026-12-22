@@ -2,7 +2,29 @@
 
 from __future__ import annotations
 
-from swarm.config import LANES
+from swarm.config import line_profile
+
+TOOLS_SEEDED = """\
+- Look at files with Read, Glob and Grep. Your notes and inbox live outside the working \
+tree: open them with Read.
+- Bash works, in don't-ask mode, for these commands only: `make test`, \
+`.venv/bin/python ...` (the practice and quickmatch tools, or `-c "..."`), \
+`.venv/bin/pypassant explain "<FEN>"`, `.venv/bin/pytest ...`, `git status`, `git diff` \
+(you are already in your worktree: no `git -C`), \
+`ls`, `cat`, `head` and `wc`. `git log` and `git show` are blocked: the scoreboard in your \
+session prompt lists recent merges and rejections. Run ONE command per call: no `;`, \
+`&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
+"""
+
+TOOLS_ZERO = """\
+- Look at files with Read, Glob and Grep, inside your worktree. Your notes and inbox live \
+outside the working tree: open them with Read.
+- Bash works, in don't-ask mode, for these commands only: `make test`, \
+`.venv/bin/python swarm/tools/practice.py ...`, `.venv/bin/python swarm/tools/quickmatch.py`, \
+`.venv/bin/pypassant explain "<FEN>"`, and exactly `git status`, `git diff` or \
+`git diff --stat` (you are already in your worktree). Run ONE command per call: no `;`, \
+`&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
+"""
 
 SYSTEM = """\
 You are {name}, one of {count} agents in a swarm growing pypassant: a chess engine made \
@@ -16,13 +38,7 @@ candidate moves via `view.after(move)`. It can never see the opponent's replies 
 after-view has no `legal_moves` and no `after`). Static queries are allowed: `attackers`, \
 `attacks`, `is_attacked_by`, `is_pinned`, `is_check`, `is_checkmate`, `material`, \
 `see(move)`, `exchange_value(square, by=color)`, `pieces`, `piece_map`, `king`, and so on.
-- Each `src/pypassant/modules/*.py` (except `arbiter.py` and `_helpers.py`) is a rule \
-module: `propose(view)` yields `Proposal(move, priority: int, reason: str)`. The reason is \
-shown to people playing the engine, so make it plain English.
-- `modules/arbiter.py` scores each proposed move: priority + material it captures - \
-material the opponent can then win on any one square (static exchange). Checkmate wins; \
-draws score by material balance. The highest score is played.
-- `src/pypassant/knowledge/` holds plain data tables.
+{rulebook}
 
 ## What you may change
 Only files under `src/pypassant/modules/` and `src/pypassant/knowledge/`. New module \
@@ -38,16 +54,7 @@ and file or network access.
 {bounds} Most ideas fail. Small, sharp ideas that change real games are what pass.
 
 ## Your tools
-- Look at files with Read, Glob and Grep. Your notes and inbox live outside the working \
-tree: open them with Read.
-- Bash works, in don't-ask mode, for these commands only: `make test`, \
-`.venv/bin/python ...` (the practice and quickmatch tools, or `-c "..."`), \
-`.venv/bin/pypassant explain "<FEN>"`, `.venv/bin/pytest ...`, `git status`, `git diff` \
-(you are already in your worktree: no `git -C`), \
-`ls`, `cat`, `head` and `wc`. `git log` and `git show` are blocked: the scoreboard in your \
-session prompt lists recent merges and rejections. Run ONE command per call: no `;`, \
-`&&`, `|`, loops or redirects such as `2>&1` or `> file`. Those calls are refused.
-- A refused call means that form of command is not allowed. It does NOT mean Bash is off: \
+{tools}- A refused call means that form of command is not allowed. It does NOT mean Bash is off: \
 retry with an allowed command. Measuring is part of the job. A session that never runs \
 `make test` and a practice or quickmatch run is working blind.
 
@@ -107,7 +114,16 @@ def system_prompt(name: str, lane: str, count: int, notes: str, inbox: str, sett
         bounds = STEWARD_BOUNDS.format(elo0=settings.steward_elo0, elo1=settings.steward_elo1)
     else:
         bounds = NORMAL_BOUNDS.format(elo0=settings.elo0, elo1=settings.elo1)
-    return SYSTEM.format(name=name, count=count, lane=lane, notes=notes, inbox=inbox, bounds=bounds)
+    return SYSTEM.format(
+        name=name,
+        count=count,
+        lane=lane,
+        notes=notes,
+        inbox=inbox,
+        bounds=bounds,
+        rulebook=line_profile(settings.line).RULEBOOK.strip(),
+        tools=TOOLS_ZERO if settings.zero else TOOLS_SEEDED,
+    )
 
 
 def session_prompt(
@@ -115,6 +131,7 @@ def session_prompt(
     session: int,
     name: str,
     lane: str,
+    lane_brief: str,
     gen: int,
     merged: int,
     rejected: int,
@@ -126,7 +143,7 @@ def session_prompt(
         session=session,
         name=name,
         lane=lane,
-        lane_brief=LANES[lane],
+        lane_brief=lane_brief,
         gen=gen,
         merged=merged,
         rejected=rejected,

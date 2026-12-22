@@ -2,7 +2,6 @@ import chess
 import pytest
 from conftest import random_positions
 
-from pypassant.knowledge.openings import BOOK, LINES
 from pypassant.runtime.loader import discover, gather
 from pypassant.runtime.view import BoardView
 
@@ -20,6 +19,7 @@ def test_rule_proposes_only_legal_moves_and_never_crashes(rule):
             assert p.reason
 
 
+@pytest.mark.seeded
 def test_engine_never_falls_back(engine):
     for board in POSITIONS:
         decision = engine.choose(board)
@@ -29,13 +29,17 @@ def test_engine_never_falls_back(engine):
         assert decision.move in board.legal_moves
 
 
+@pytest.mark.seeded
 def test_every_position_gets_proposals():
     for board in POSITIONS:
         proposals, _ = gather(BoardView(board.copy()), RULES)
         assert proposals, board.fen()
 
 
+@pytest.mark.seeded
 def test_opening_lines_are_legal():
+    from pypassant.knowledge.openings import BOOK, LINES
+
     for line in LINES:
         board = chess.Board()
         for uci in line.split():

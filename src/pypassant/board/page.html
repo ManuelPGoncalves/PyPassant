@@ -722,8 +722,8 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
   }
 
   const SCORE_CAPTION =
-    'Every idea the rules proposed. Score = the rule\'s points + material won − material left hanging'
-    + ' + points from other rules that agree. Highest score plays. Hover one to see it on the board.';
+    'Every idea the rules proposed: the rule\'s own points, then what the arbiter added or took'
+    + ' away. Highest score plays. Hover one to see it on the board.';
 
   function renderWhy() {
     const title = $('why-title');

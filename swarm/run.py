@@ -1,4 +1,8 @@
-"""The swarm controller: `python -m swarm run | status | stop`.
+"""The swarm controller: `python -m swarm run | status | stop | init-zero | sync-tooling`.
+
+Each line (`--line head-start` or `--line zero`) is grown on its own branch of the same
+name, with its own home folder. `init-zero` creates the zero line's branch: the tooling
+with an empty rulebook and no history.
 
 The swarm stops at the first of:
   * the time budget (--hours, default 8),
@@ -25,7 +29,7 @@ import time
 from pathlib import Path
 
 from swarm.agent import AgentWorker
-from swarm.config import INTEGRATION, PYTHON, REPO, TEAM, Settings, find_claude
+from swarm.config import LINES, PYTHON, REPO, Settings, default_home, find_claude, line_profile
 from swarm.gitops import branch_exists, git, rev
 from swarm.judge import Judge, Submission
 
@@ -50,6 +54,13 @@ HISTORY_COLUMNS = [
     "elo_vs_seed",
     "elo_vs_seed_lo",
     "elo_vs_seed_hi",
+]
+#: The zero line also records each generation against the head-start line's seed.
+REFERENCE_COLUMNS = [
+    "score_vs_reference",
+    "elo_vs_reference",
+    "elo_vs_reference_lo",
+    "elo_vs_reference_hi",
 ]
 
 
@@ -114,28 +125,32 @@ class Swarm:
             s.claude_bin = find_claude()
         if s.api_key and not os.environ.get("ANTHROPIC_API_KEY"):
             raise SystemExit("--api-key needs ANTHROPIC_API_KEY set in the environment")
-        if not branch_exists(INTEGRATION):
-            git("branch", INTEGRATION, "main")
-            log.info("created %s from main", INTEGRATION)
+        line = s.integration
+        if not branch_exists(line):
+            if s.zero:
+                raise SystemExit("no zero branch yet: run `python -m swarm init-zero` first")
+            git("branch", line, "main")
+            log.info("created %s from main", line)
         seed_file = self.state / "seed.txt"
         if not seed_file.exists():
-            seed_file.write_text(rev(INTEGRATION) + "\n")
+            seed_file.write_text(rev(line) + "\n")
         seed = seed_file.read_text().strip()
         git("worktree", "prune")
-        for name, ref in (("judge", INTEGRATION), ("base", INTEGRATION), ("seed", seed)):
+        for name, ref in (("judge", line), ("base", line), ("seed", seed)):
             path = s.worktrees / name
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 git("worktree", "add", "--detach", str(path), ref)
         self.load_ledger()
         self.judge = Judge(self)
+        roster = line_profile(s.line).TEAM
         team = (
-            TEAM[: s.agents]
-            if s.agents <= len(TEAM)
+            roster[: s.agents]
+            if s.agents <= len(roster)
             else [
                 (f"{name}-{i}", lane)
-                for i in range(s.agents // len(TEAM) + 1)
-                for name, lane in TEAM
+                for i in range(s.agents // len(roster) + 1)
+                for name, lane in roster
             ][: s.agents]
         )
         for name, lane in team:
@@ -307,6 +322,13 @@ class Swarm:
             (bench.get("puzzles") or {}).get("accuracy"),
             fmt_elo(vs),
         )
+        if "vs_reference" in bench:
+            log.info(
+                "generation %s vs the head-start line's seed: score %s, %s",
+                self.generation,
+                bench["vs_reference"].get("score"),
+                fmt_elo(bench["vs_reference"]),
+            )
 
     def append_history(self, gen, commit, agent, lane, summary, verdict, bench) -> None:
         path = self.state / "history.csv"
@@ -333,9 +355,20 @@ class Swarm:
             "elo_vs_seed_lo": (vs.get("elo_95") or [None])[0],
             "elo_vs_seed_hi": (vs.get("elo_95") or [None, None])[1],
         }
+        columns = HISTORY_COLUMNS
+        if self.settings.zero:
+            columns = HISTORY_COLUMNS + REFERENCE_COLUMNS
+            ref = bench.get("vs_reference") or {}
+            ref_ci = ref.get("elo_95") or [None, None]
+            row.update(
+                score_vs_reference=ref.get("score"),
+                elo_vs_reference=ref.get("elo"),
+                elo_vs_reference_lo=ref_ci[0],
+                elo_vs_reference_hi=ref_ci[1],
+            )
         new = not path.exists()
         with open(path, "a", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=HISTORY_COLUMNS)
+            writer = csv.DictWriter(f, fieldnames=columns)
             if new:
                 writer.writeheader()
             writer.writerow(row)
@@ -526,12 +559,21 @@ def print_status(home: Path) -> None:
     history = state / "history.csv"
     if history.exists():
         rows = list(csv.DictReader(history.open()))
-        print("\n  gen  ifs  puzzles  elo vs seed        change")
+        ref = "score_vs_reference" in (rows[0] if rows else {})
+        print(
+            "\n  gen  ifs  puzzles  elo vs seed"
+            + ("  vs head-start seed" if ref else "")
+            + "  change"
+        )
         for r in rows[-10:]:
             vs = r["elo_vs_seed"] or "0"
+            score = r.get("score_vs_reference") or ""
+            extra = (
+                f"  {float(score):>17.0%}" if ref and score else ("  " + " " * 17 if ref else "")
+            )
             print(
                 f"  {r['gen']:>3}  {r['ifs']:>3}  {r['puzzle_accuracy']:>6}%  "
-                f"{float(vs):+7.1f}            {r['summary'][:60]}"
+                f"{float(vs):+11.1f}{extra}  {r['summary'][:60]}"
             )
 
 
@@ -571,9 +613,24 @@ def main(argv: list[str] | None = None) -> None:
     )
     for name in ("run", "status", "stop"):
         target = run if name == "run" else sub.add_parser(name)
-        target.add_argument("--home", type=Path, default=defaults.home)
+        target.add_argument("--line", choices=LINES, default="head-start")
+        target.add_argument("--home", type=Path, help="default: the line's own home")
+    init = sub.add_parser("init-zero", help="create the zero line's branch: no rules, no history")
+    init.add_argument("--force", action="store_true", help="start the zero branch over")
+    sync = sub.add_parser("sync-tooling", help="copy main's tooling (not its rules) onto a line")
+    sync.add_argument("--line", choices=LINES, default="zero")
     args = p.parse_args(argv)
 
+    if args.command in ("init-zero", "sync-tooling"):
+        from swarm import lines
+
+        if args.command == "init-zero":
+            lines.init_zero(force=args.force)
+        else:
+            lines.sync_tooling(args.line)
+        return
+    if args.home is None:
+        args.home = default_home(args.line)
     if args.command == "status":
         print_status(args.home)
         return
@@ -598,13 +655,14 @@ def main(argv: list[str] | None = None) -> None:
             )
         print(
             f"swarm started in the background (pid {proc.pid})\n"
-            f"  progress: python -m swarm status\n"
+            f"  progress: python -m swarm status --line {args.line}\n"
             f"  log:      {state / 'run.log'}\n"
-            f"  stop:     python -m swarm stop"
+            f"  stop:     python -m swarm stop --line {args.line}"
         )
         return
 
     settings = Settings(
+        line=args.line,
         home=args.home,
         agents=args.agents,
         model=args.model,

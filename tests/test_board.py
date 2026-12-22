@@ -22,6 +22,7 @@ def test_new_game_as_white_waits_for_you():
     assert not state["can_undo"] and not state["over"]
 
 
+@pytest.mark.seeded
 def test_new_game_as_black_starts_with_pypassants_move():
     game = Game("black")
     start, reply = game.new("black")
@@ -32,6 +33,7 @@ def test_new_game_as_black_starts_with_pypassants_move():
     assert not reply["can_undo"]  # pypassant's first move can't be taken back alone
 
 
+@pytest.mark.seeded
 def test_a_move_gets_a_reply_with_its_reasons():
     game = Game("white")
     yours, reply = game.move("e4")
@@ -65,6 +67,7 @@ def test_undo_takes_back_your_move_and_the_reply():
         game.undo()
 
 
+@pytest.mark.seeded
 def test_hint_ranks_your_moves():
     game = Game("white")
     ranking = game.hint()["ranking"]
@@ -99,6 +102,7 @@ def test_bad_start_positions_are_refused():
         Game("purple")
 
 
+@pytest.mark.seeded
 def test_rule_source_reads_rulebook_files_only():
     stats = rulebook_stats()
     assert stats["rules"] >= 1 and stats["ifs"] >= 1 and "arbiter" in stats["files"]
@@ -136,6 +140,7 @@ def _request(port, method, path, body=None, host=None):
     return res.status, data
 
 
+@pytest.mark.seeded
 def test_server_plays_a_game(server):
     status, html = _request(server, "GET", "/")
     assert status == 200 and b"PyPassant" in html

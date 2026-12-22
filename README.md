@@ -129,7 +129,7 @@ python -m swarm status                   # every agent, the judge, and the score
 python -m swarm stop
 ```
 
-Merges land on a `swarm/main` branch, and merging that into `main` is a human decision.
+Merges land on a `head-start` branch, and merging that into `main` is a human decision.
 [`swarm/README.md`](swarm/README.md) covers the options, the agents' sandbox and its limits.
 
 ## Fork it

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Which files did the agents touch outside their own worktree and notes?
+
+Every agent session is saved as a stream-json transcript. This lists each tool call whose
+file path (Read, Edit, Write, Glob, Grep, or a path in a Bash command) falls outside the
+agent's worktree and its state folder. On the zero line that is how we show the swarm
+never looked at the head-start line's rules.
+
+    python swarm/tools/audit.py --line zero          # every session of every agent
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+
+PATH_KEYS = ("file_path", "path", "notebook_path")
+
+
+def _paths(name: str, args: dict) -> list[str]:
+    found = [str(args[k]) for k in PATH_KEYS if isinstance(args.get(k), str) and args[k]]
+    pattern = args.get("pattern")
+    if (
+        name == "Glob"
+        and isinstance(pattern, str)
+        and (pattern.startswith(("/", "~")) or ".." in pattern)
+    ):
+        found.append(pattern)
+    if name == "Bash" and isinstance(args.get("command"), str):
+        try:
+            words = shlex.split(args["command"])
+        except ValueError:
+            words = args["command"].split()
+        for word in words:
+            for part in word.split("="):  # --file=/x and similar
+                if part.startswith(("/", "~")) or "../" in part or part == "..":
+                    found.append(part)
+    return found
+
+
+def _inside(path: str, cwd: Path, roots: list[Path]) -> bool:
+    p = Path(os.path.expanduser(path))
+    if not p.is_absolute():
+        p = cwd / p
+    p = Path(os.path.normpath(p))
+    return any(p == r or r in p.parents for r in roots)
+
+
+def audit_transcript(transcript: Path, worktree: Path, allowed: list[Path]) -> list[str]:
+    """Tool calls in one session transcript that reach outside `worktree` and `allowed`."""
+    roots = [Path(os.path.normpath(r)) for r in (worktree, *allowed)]
+    outside = []
+    try:
+        lines = transcript.read_text().splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") != "assistant":
+            continue
+        for block in (event.get("message") or {}).get("content") or []:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            name, args = block.get("name", ""), block.get("input") or {}
+            for path in _paths(name, args):
+                if not _inside(path, worktree, roots):
+                    outside.append(f"{name}: {path}")
+    return outside
+
+
+def main(argv: list[str] | None = None) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from swarm.config import LINES, default_home
+
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("--line", choices=LINES, default="zero")
+    p.add_argument("--home", type=Path)
+    args = p.parse_args(argv)
+    home = args.home or default_home(args.line)
+    agents = sorted((home / "state" / "agents").glob("*/"))
+    total = sessions = 0
+    for agent_dir in agents:
+        worktree = home / "worktrees" / "agents" / agent_dir.name
+        for transcript in sorted((agent_dir / "transcripts").glob("session-*.jsonl")):
+            sessions += 1
+            for hit in audit_transcript(transcript, worktree, [agent_dir]):
+                total += 1
+                print(f"{agent_dir.name} {transcript.stem}: {hit}")
+    print(f"{sessions} sessions audited, {total} tool calls outside the agents' own folders")
+    return 1 if total else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

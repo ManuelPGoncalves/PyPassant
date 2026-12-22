@@ -1,9 +1,10 @@
-"""The judge: the only path into swarm/main.
+"""The judge: the only path into a line's branch (head-start or zero).
 
 Gates, cheapest first: merge cleanly -> touch only the rulebook -> tests ->
 speed -> legality smoke match -> SPRT against the current rulebook. On a pass it
-moves swarm/main forward, then runs the hidden benchmark (puzzles the agents
-never see, plus a fixed match against the seed rulebook) for the plots.
+moves the line's branch forward, then runs the hidden benchmark (puzzles the agents
+never see, plus a fixed match against the line's first rulebook, and on the zero
+line one against the head-start seed) for the plots.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import chess.pgn
 
-from swarm.config import ALLOWED_PATHS, HIDDEN_PUZZLES, INTEGRATION, PYTHON, REPO
+from swarm.config import ALLOWED_PATHS, HIDDEN_PUZZLES, PYTHON, REPO
 from swarm.gitops import git, rev
 
 sys.path.insert(0, str(REPO / "bench"))
@@ -176,7 +177,7 @@ class Judge(threading.Thread):
 
     def evaluate(self, sub: Submission) -> dict:
         J, B = self.J, self.B
-        tip = rev(INTEGRATION)
+        tip = rev(self.settings.integration)
         started = time.time()
 
         self.stage = "merge"
@@ -232,7 +233,10 @@ class Judge(threading.Thread):
 
         self.stage = "smoke"
         smoke = self._referee([f"pypassant@{J}", "random", "--pairs", "15", "--seed", str(sub.id)])
-        if smoke["forfeits"] or (smoke["stats"]["score"] or 0) < 0.9:
+        # A young zero-line rulebook can't be asked to crush a random mover: there the
+        # smoke test only checks that every move is legal and in time.
+        too_weak = not self.settings.zero and (smoke["stats"]["score"] or 0) < 0.9
+        if smoke["forfeits"] or too_weak:
             return self.reject(
                 "smoke",
                 f"legality smoke test failed vs random: {smoke['wdl']}, "
@@ -289,7 +293,7 @@ class Judge(threading.Thread):
             return self.reject("sprt", f"SPRT {why}", **result)
 
         new_tip = rev("HEAD", cwd=J)
-        git("update-ref", f"refs/heads/{INTEGRATION}", new_tip, tip)
+        git("update-ref", f"refs/heads/{self.settings.integration}", new_tip, tip)
         git("checkout", "-f", "--detach", new_tip, cwd=B)
         return {
             "accepted": True,
@@ -352,4 +356,17 @@ class Judge(threading.Thread):
                 ]
             )
             bench["vs_seed"] = match["stats"]
+        reference = self.settings.reference
+        if reference is not None:
+            match = self._referee(
+                [
+                    f"pypassant@{tree}",
+                    f"pypassant@{reference}",
+                    "--pairs",
+                    str(self.settings.seed_pairs),
+                    "--seed",
+                    "778",
+                ]
+            )
+            bench["vs_reference"] = match["stats"]
         return bench

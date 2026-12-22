@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import random
 import time
 import traceback
 from dataclasses import dataclass, field
 from types import ModuleType
 
 import chess
+import chess.polyglot
 
 from pypassant.runtime.loader import MODULE_BUDGET_S, ModuleReport, RuleModule, discover, gather
 from pypassant.runtime.protocol import Proposal, Ranked
@@ -66,10 +68,17 @@ class Engine:
             chosen = None
 
         if chosen is None:
+            # A random legal move, but the same one every time in this position, so
+            # games stay reproducible. With an empty rulebook this is a random mover.
+            rng = random.Random(chess.polyglot.zobrist_hash(board))
             return Decision(
-                move=legal[0],
+                move=rng.choice(legal),
                 module="runtime",
-                reason="fallback: the arbiter made no valid choice",
+                reason=(
+                    "fallback: the arbiter made no valid choice, so a random legal move"
+                    if proposals or arbiter_error
+                    else "no rule proposed a move, so a random legal move"
+                ),
                 priority=0,
                 fallback=True,
                 elapsed=time.perf_counter() - start,

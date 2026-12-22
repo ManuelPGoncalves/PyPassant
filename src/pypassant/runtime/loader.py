@@ -13,6 +13,7 @@ from types import ModuleType
 
 import chess
 
+from pypassant.runtime import default_arbiter
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
 
@@ -46,18 +47,23 @@ def discover(package: str = "pypassant.modules") -> tuple[list[RuleModule], Modu
 
     Returns (rule modules sorted by name, arbiter module). Modules whose name
     starts with ``_`` are helpers, and ``arbiter`` is the arbiter; neither is a rule.
-    A module can opt out with ``ENABLED = False``.
+    A module can opt out with ``ENABLED = False``. A rulebook without an arbiter
+    gets the runtime's default one: the highest priority wins. An empty rulebook
+    is allowed; the engine then plays a random legal move.
     """
     pkg = importlib.import_module(package)
     rules: list[RuleModule] = []
-    for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda i: i.name):
-        if info.name.startswith("_") or info.name == "arbiter":
+    names = sorted(info.name for info in pkgutil.iter_modules(pkg.__path__))
+    for name in names:
+        if name.startswith("_") or name == "arbiter":
             continue
-        mod = importlib.import_module(f"{package}.{info.name}")
+        mod = importlib.import_module(f"{package}.{name}")
         propose = getattr(mod, "propose", None)
         if not callable(propose) or not getattr(mod, "ENABLED", True):
             continue
-        rules.append(RuleModule(info.name, propose, getattr(mod, "LANE", "")))
+        rules.append(RuleModule(name, propose, getattr(mod, "LANE", "")))
+    if "arbiter" not in names:
+        return rules, default_arbiter
     arbiter = importlib.import_module(f"{package}.arbiter")
     if not callable(getattr(arbiter, "choose", None)):
         raise TypeError(f"{package}.arbiter must define choose(view, proposals)")

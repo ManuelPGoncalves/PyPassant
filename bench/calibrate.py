@@ -21,6 +21,12 @@ not really 800 Elo stronger than Maia-1100, and Stockfish's limited levels shrin
 fast time controls), so lopsided matches overstate the rating. The estimate therefore
 uses only the two matches on each scale whose score is closest to 50%.
 
+--extra-anchor adds an engine whose rating was measured this way, such as an earlier
+generation of the rulebook, to the human scale: a rung below Maia-1100 for rulebooks
+that are still weak. Its own margin of error is added to the estimate's.
+
+    python bench/calibrate.py pypassant@/tmp/gen5 --extra-anchor seed=pypassant@/tmp/gen0@1022+-21
+
 Needs the engines built in bench/engines/ (see bench/engines/README.md).
 """
 
@@ -74,6 +80,38 @@ LADDER = [
 ]
 
 
+def extra_anchor(text: str) -> dict:
+    """NAME=SPEC@RATING or NAME=SPEC@RATING+-MARGIN, on the human (Maia) scale. The spec
+    may itself contain @ (pypassant@PATH): the rating is what follows the last one."""
+    try:
+        name, rest = text.split("=", 1)
+        spec, rating = rest.rsplit("@", 1)
+        rating, _, margin = rating.replace("±", "+-").partition("+-")
+        anchor = {
+            "name": name,
+            "spec": spec,
+            "rating": int(rating),
+            "scale": "Lichess (human)",
+            "needs": [],
+        }
+    except ValueError:
+        msg = f"expected NAME=SPEC@RATING[+-MARGIN], not {text!r}"
+        raise argparse.ArgumentTypeError(msg) from None
+    if margin:
+        anchor["plus_minus_95"] = int(margin)
+    return anchor
+
+
+def with_extras(ladder: list[dict], extras: list[dict]) -> list[dict]:
+    """Extra anchors join their scale in rating order, so climbing still goes upward."""
+    unrated = [a for a in ladder if a["rating"] is None]
+    rated = sorted(
+        (a for a in ladder + extras if a["rating"] is not None),
+        key=lambda a: (a["scale"], a["rating"]),
+    )
+    return unrated + rated
+
+
 def play(candidate: str, anchor: dict, pairs: int, seed: int, out: Path) -> dict:
     cmd = [
         sys.executable,
@@ -100,7 +138,9 @@ def implied_rating(anchor: dict, stats: dict) -> tuple[float, float] | None:
         return None
     if not 0.1 <= score <= 0.9 or None in ci:
         return None
-    return anchor["rating"] + elo, (ci[1] - ci[0]) / (2 * 1.96)
+    se = (ci[1] - ci[0]) / (2 * 1.96)
+    anchor_se = anchor.get("plus_minus_95", 0) / 1.96  # a measured anchor's own error
+    return anchor["rating"] + elo, math.hypot(se, anchor_se)
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -135,6 +175,15 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--seed", type=int, default=2026)
     p.add_argument("--only", help="comma-separated anchor names to play")
     p.add_argument("--out", type=Path, help="write the summary JSON here")
+    p.add_argument(
+        "--extra-anchor",
+        type=extra_anchor,
+        action="append",
+        default=[],
+        metavar="NAME=SPEC@RATING",
+        help="another rated opponent on the human scale (repeatable), e.g. "
+        "seed=pypassant@/tmp/gen0@1022+-21",
+    )
     p.add_argument("--summarize", type=Path, help="re-summarize a saved result, play nothing")
     args = p.parse_args(argv)
     if args.summarize:
@@ -143,10 +192,10 @@ def main(argv: list[str] | None = None) -> None:
         args.summarize.write_text(public(json.dumps(saved, indent=2)) + "\n")
         return
 
-    ladder = LADDER
+    ladder = with_extras(LADDER, args.extra_anchor)
     if args.only:
         wanted = set(args.only.split(","))
-        ladder = [a for a in LADDER if a["name"] in wanted]
+        ladder = [a for a in ladder if a["name"] in wanted]
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = args.out or HERE / "results" / f"calibration-{stamp}.json"
     tmp = out.with_suffix(".match.json")
