@@ -159,9 +159,10 @@ class Swarm:
             self.agents.append(agent)
         self.resume()
         if not (self.state / "history.csv").exists():
-            log.info("benchmarking the seed rulebook (generation 0)")
+            start = "empty rulebook" if s.zero else "seed rulebook"
+            log.info("benchmarking the %s (generation 0)", start)
             bench = self.judge.hidden_benchmark(s.worktrees / "seed")
-            self.append_history(0, seed, "seed", "", "seed rulebook", {}, bench)
+            self.append_history(0, seed, "seed", "", start, {}, bench)
         self.backfill_history()
 
     def backfill_history(self) -> None:

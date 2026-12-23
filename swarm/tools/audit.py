@@ -54,7 +54,18 @@ def _inside(path: str, cwd: Path, roots: list[Path]) -> bool:
     if not p.is_absolute():
         p = cwd / p
     p = Path(os.path.normpath(p))
-    return any(p == r or r in p.parents for r in roots)
+    return any(p == r or r in p.parents for r in roots) or _claude_own(p, cwd)
+
+
+def _claude_own(p: Path, worktree: Path) -> bool:
+    """Claude Code keeps a session's background-command output (in its temp folder) and
+    saved tool results (in ~/.claude/projects) in folders named after the working
+    directory: the agent's own output, not the other line's."""
+    slug = re.sub(r"[^A-Za-z0-9-]", "-", str(worktree))
+    if re.match(rf"(/private)?/tmp/claude-\d+/{re.escape(slug)}(/|$)", str(p)):
+        return True
+    projects = Path.home() / ".claude" / "projects" / slug
+    return p == projects or projects in p.parents
 
 
 REFUSED = " (refused)"
