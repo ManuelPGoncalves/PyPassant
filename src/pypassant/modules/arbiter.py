@@ -36,7 +36,7 @@ from __future__ import annotations
 import chess
 
 from pypassant.knowledge import placement as _placement
-from pypassant.modules import _fork_risk, _mobility, _mop_up
+from pypassant.modules import _fork_risk, _mobility, _mop_up, _threat
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
 
@@ -186,6 +186,10 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
                 if extra <= -_mop_up.STALEMATE_COST // 2
                 else "won ending: leaves the enemy king less room"
             )
+        threat = _threat.bonus(view, p.move)
+        if threat:
+            score += threat
+            notes.append(f"new threat {threat:+d}: the move attacks something we would win")
         if swing and view.after(p.move).is_repetition(2):
             score += swing
             notes.append(
