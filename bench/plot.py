@@ -1,19 +1,19 @@
-"""Charts for the README.
+"""Charts for the README, about the zero line: the rulebook the swarm grew from nothing.
 
     python bench/plot.py              # reads bench/results (and the live swarm state if present)
     python bench/plot.py --out DIR
 
-* climb: estimated rating of every generation (bench/results/ratings.json, made by
-  bench/rate_generations.py).
-* scorecard: the seed and the latest generation against each rated opponent
-  (bench/results/calibration-*.json, made by bench/calibrate.py).
+* climb: score against a random mover, Maia 1100 and Stockfish 1320 over hours of swarm
+  time (bench/results/ratings-zero.json, made by bench/rate_generations.py --line zero).
+* scorecard: the latest generation against every rated opponent
+  (bench/results/calibration-zero-genN.json, made by bench/calibrate.py).
 * lanes: merged and rejected submissions per lane (the swarm's ledger).
 
-When the swarm's state folder exists, its history and ledger are first copied into
-bench/results/swarm, so the published charts can be redrawn from the repo alone.
-Each chart is written twice, as NAME-light.svg and NAME-dark.svg; the README shows
-the one that matches the reader's theme with a <picture> element. Needs matplotlib:
-`pip install -e ".[plots]"`.
+When the zero line's state folder exists, its history and ledger, and the start and end of
+each run (from its run.log), are first copied into bench/results/swarm-zero, so the
+published charts can be redrawn from the repo alone. Each chart is written twice, as
+NAME-light.svg and NAME-dark.svg; the README shows the one that matches the reader's theme
+with a <picture> element. Needs matplotlib: `pip install -e ".[plots]"`.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import math
 import re
 import shutil
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import matplotlib
@@ -34,8 +35,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Patch, Rectangle  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-LIVE_STATE = REPO.parent / "pypassant-swarm" / "state"
+LIVE_STATE = REPO.parent / "pypassant-swarm-zero" / "state"
 RESULTS = REPO / "bench" / "results"
+SNAPSHOT = RESULTS / "swarm-zero"
 
 THEMES = {
     "light": {
@@ -46,6 +48,7 @@ THEMES = {
         "axis": "#c2c2c2",
         "blue": "#257de0",
         "orange": "#f47230",
+        "aqua": "#00b894",
         "before": "#a6a6a6",
     },
     "dark": {
@@ -56,6 +59,7 @@ THEMES = {
         "axis": "#474747",
         "blue": "#338ced",
         "orange": "#e76624",
+        "aqua": "#00a888",
         "before": "#6e6e6e",
     },
 }
@@ -80,6 +84,69 @@ def num(value: str | None) -> float | None:
 def load_history(path: Path) -> list[dict]:
     with open(path) as f:
         return list(csv.DictReader(f))
+
+
+RUN_START = re.compile(r"^(\d\d:\d\d:\d\d) swarm swarm running: (\d+) agents \(([\w.-]+)")
+RUN_STOP = re.compile(r"^(\d\d:\d\d:\d\d) swarm stopped")
+
+
+def parse_runs(log: str, first_day: datetime) -> list[dict]:
+    """Each run's start and end, from the swarm's run.log. Its lines carry only a time of
+    day, so the date moves on whenever the clock goes backwards (no run is a day long)."""
+    runs, day, last = [], first_day.date(), None
+    for line in log.splitlines():
+        m = RUN_START.match(line) or RUN_STOP.match(line)
+        stamp = re.match(r"^(\d\d:\d\d:\d\d) ", line)
+        if not stamp:
+            continue
+        clock = datetime.strptime(stamp.group(1), "%H:%M:%S").time()
+        if last is not None and clock < last:
+            day += timedelta(days=1)
+        last = clock
+        when = datetime.combine(day, clock)
+        if m and m.re is RUN_START:
+            runs.append({"start": when, "agents": int(m.group(2)), "model": m.group(3)})
+        elif m and runs and "stop" not in runs[-1]:
+            runs[-1]["stop"] = when
+    return [r for r in runs if "stop" in r]
+
+
+def save_runs(runs: list[dict], path: Path) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["start", "stop", "agents", "model"])
+        for r in runs:
+            w.writerow(
+                [r["start"].isoformat(" "), r["stop"].isoformat(" "), r["agents"], r["model"]]
+            )
+
+
+def load_runs(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with open(path) as f:
+        return [
+            {
+                "start": datetime.fromisoformat(r["start"]),
+                "stop": datetime.fromisoformat(r["stop"]),
+                "agents": int(r["agents"]),
+                "model": r["model"],
+            }
+            for r in csv.DictReader(f)
+        ]
+
+
+def swarm_hours(when: datetime, runs: list[dict]) -> float:
+    """Hours of swarm time before `when`: the runs before it, and the part of its own run.
+    A merge decided between runs counts at the end of the run before."""
+    total = 0.0
+    for r in runs:
+        if when < r["start"]:
+            break
+        if when <= r["stop"]:
+            return total + (when - r["start"]).total_seconds() / 3600
+        total += (r["stop"] - r["start"]).total_seconds() / 3600
+    return total
 
 
 def load_ledger(path: Path) -> list[dict]:
@@ -186,96 +253,118 @@ def save(fig, out: Path) -> None:
 # -- charts ---------------------------------------------------------------------------------------
 
 
-def rule_name(entry: dict) -> str:
-    """The rule a merge added or changed, for labels: `some_rule.py` -> some_rule."""
-    m = re.search(r"`([a-z_]+)(?:\.py)?`", entry.get("summary", ""))
-    return m.group(1) if m else entry.get("lane", "")
+#: The climb's opponents: one anyone can picture, one human-like, one engine. In the
+#: categorical palette's fixed order.
+CLIMB_OPPONENTS = [
+    ("random", "Random mover", "blue"),
+    ("maia-1100", "Maia 1100", "orange"),
+    ("stockfish-1320", "Stockfish 1320", "aqua"),
+]
+MODEL_NAMES = {"claude-haiku-5-5": "Haiku 5.5", "claude-sonnet-5-5": "Sonnet 5.5"}
 
 
-def chart_climb(ratings: dict, t: dict, out: Path) -> None:
-    """Estimated rating per generation, with the rated opponents it was measured against."""
+def _spread(ends: list[float], gap: float) -> list[float]:
+    """Label heights for line ends, nudged at least `gap` apart and kept in order."""
+    order = sorted(range(len(ends)), key=lambda i: ends[i])
+    out = list(ends)
+    for k in range(1, len(order)):
+        i, j = order[k - 1], order[k]
+        out[j] = max(out[j], out[i] + gap)
+    return out
+
+
+def chart_climb(data: dict, t: dict, out: Path) -> None:
+    """Score against three fixed opponents, generation by generation, over swarm time."""
+    ratings, history, runs = data["ratings"], data["history"], data["runs"]
     gens = ratings.get("generations", [])
-    if len(gens) < 2:
+    if len(gens) < 2 or not runs:
         return
-    xs = [g["gen"] for g in gens]
-    ys = [g["rating"] for g in gens]
-    lo = [g["rating"] - g["plus_minus_95"] for g in gens]
-    hi = [g["rating"] + g["plus_minus_95"] for g in gens]
-    first, last = gens[0], gens[-1]
+    when = {int(h["gen"]): datetime.fromisoformat(h["time"]) for h in history}
+    xs = [swarm_hours(when[g["gen"]], runs) for g in gens]
+    total = sum((r["stop"] - r["start"]).total_seconds() / 3600 for r in runs)
+    last = gens[-1]
 
-    fig = new_figure(t, 460)
+    fig = new_figure(t, 470)
+    maia, stockfish = last["scores"].get("maia-1100"), last["scores"].get("stockfish-1320")
+    if all(s is not None and 0.45 <= s <= 0.55 for s in (maia, stockfish)):
+        reached = "even with Maia 1100 and Stockfish 1320"  # within the noise of a 50% score
+    else:
+        reached = f"{maia:.0%} against Maia 1100"
     heading(
         fig,
         t,
-        f"{len(gens) - 1} merged changes took it from about {round(first['rating'], -1)} "
-        f"to about {round(last['rating'], -1)}",
-        f"Estimated rating per generation, from {ratings['games_per_anchor']} games each against "
-        "Maia 1100 and Maia 1300. Band: 95% interval.",
+        f"From a random mover to {reached} in {round(total)} hours",
+        f"Score (wins plus half the draws) of the rulebook as the swarm grew it, "
+        f"{ratings['games_per_anchor']} games per opponent and point.",
     )
-    ax = add_axes(fig, top_px=74, bottom_px=52, left_px=56, right_px=96)
+    ax = add_axes(fig, top_px=96, bottom_px=52, left_px=56, right_px=150)
     style(ax, t)
-    anchors = [(1100, "Maia 1100"), (1300, "Maia 1300")]
-    y0 = min(min(lo), 1100) - 25
-    y1 = max(max(hi), 1100) + 40
-    for rating, label in anchors:
-        if y0 <= rating <= y1 + 60:
-            ax.axhline(rating, color=t["muted"], lw=1, ls=(0, (4, 3)), zorder=1)
-            ax.annotate(
-                label,
-                (xs[-1], rating),
-                xytext=(14, 0),
-                textcoords="offset points",
-                va="center",
-                color=t["muted"],
-                fontsize=11,
-                annotation_clip=False,
-            )
-            y1 = max(y1, rating + 20)
-    ax.fill_between(xs, lo, hi, color=t["blue"], alpha=0.16, lw=0, zorder=2)
-    ax.plot(xs, ys, color=t["blue"], lw=2, zorder=3, solid_capstyle="round")
-    dots(ax, t, xs, ys, t["blue"])
+    xmax = max(total, round(total))  # the axis ends on a whole hour
+    ax.set_xlim(0, xmax)
+    ax.set_ylim(0, 1.0)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
+    ax.axhline(0.5, color=t["muted"], lw=1, ls=(0, (4, 3)), zorder=1)
 
-    # Name the three biggest steps up.
-    steps = sorted(
-        ((gens[i]["rating"] - gens[i - 1]["rating"], i) for i in range(1, len(gens))), reverse=True
-    )
-    for gain, i in steps[:3]:
-        if gain < 15:
-            continue
+    # Which agents ran when: one label per stretch of runs with the same model.
+    h = 0.0
+    stretches = []
+    for r in runs:
+        length = (r["stop"] - r["start"]).total_seconds() / 3600
+        name = MODEL_NAMES.get(r["model"], r["model"])
+        if stretches and stretches[-1]["model"] == name:
+            stretches[-1]["end"] = h + length
+            stretches[-1]["agents"].add(r["agents"])
+        else:
+            stretches.append(
+                {"model": name, "start": h, "end": h + length, "agents": {r["agents"]}}
+            )
+        h += length
+    for k, st in enumerate(stretches):
+        if k:
+            ax.axvline(st["start"], color=t["axis"], lw=1, zorder=1)
+        counts = sorted(st["agents"])
+        n = str(counts[0]) if len(counts) == 1 else f"{counts[0]}-{counts[-1]}"
         ax.annotate(
-            f"+ {rule_name(gens[i])}",
-            (xs[i], ys[i]),
-            xytext=(-6, 12),
+            f"{n} {st['model']} agents",
+            ((st["start"] + st["end"]) / 2, 1.0),
+            xytext=(0, 8),
             textcoords="offset points",
-            ha="right",
-            color=t["text"],
+            ha="center",
+            color=t["muted"],
             fontsize=10.5,
+            annotation_clip=False,
         )
-    ax.annotate(
-        f"seed, {first['ifs']} ifs",
-        (xs[0], ys[0]),
-        xytext=(0, -20),
-        textcoords="offset points",
-        ha="left",
-        color=t["text"],
-        fontsize=11,
-    )
-    ax.annotate(
-        f"now, {last['ifs']} ifs",
-        (xs[-1], ys[-1]),
-        xytext=(12, 0),
-        textcoords="offset points",
-        ha="left",
-        va="center",
-        color=t["text"],
-        fontsize=11,
-        fontweight="bold",
-        annotation_clip=False,
-    )
-    ax.set_xlim(xs[0] - 0.4, xs[-1] + 0.4)
-    ax.set_ylim(y0, y1)
-    ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=14))
-    axis_label(ax, t, x="generation (one merged change each)", y="rating")
+
+    ends = []
+    for key, label, color in CLIMB_OPPONENTS:
+        pts = [
+            (x, g["scores"][key])
+            for x, g in zip(xs, gens, strict=True)
+            if g["scores"].get(key) is not None
+        ]
+        if not pts:
+            continue
+        px, py = zip(*pts, strict=True)
+        ax.plot(
+            px, py, color=t[color], lw=2, zorder=3, solid_capstyle="round", solid_joinstyle="round"
+        )
+        dots(ax, t, px, py, t[color])
+        ends.append((py[-1], f"{label}  {py[-1]:.0%}"))
+    heights = _spread([e for e, _ in ends], gap=0.075)
+    for (_, text), y in zip(ends, heights, strict=True):
+        ax.annotate(
+            text,
+            (xmax, y),
+            xytext=(14, 0),
+            textcoords="offset points",
+            va="center",
+            color=t["text"],
+            fontsize=11,
+            annotation_clip=False,
+        )
+    ax.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(1))
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f} h"))
+    axis_label(ax, t, x="hours of swarm time", y="score")
     save(fig, out)
 
 
@@ -329,38 +418,31 @@ def _join(names: list[str]) -> str:
 
 
 def chart_scorecard(calibrations: dict, t: dict, out: Path) -> None:
-    """Score against each opponent: the seed rulebook, then the latest generation."""
-    before, after = _scores(calibrations.get("seed", {})), _scores(calibrations.get("now", {}))
+    """Score of the latest generation against each opponent, weakest first."""
+    now = calibrations.get("now", {})
+    after = _scores(now)
     rows = [(key, label) for key, label in SCORECARD_ORDER if key in after]
     if not rows:
         return
     row = 30
-    fig = new_figure(t, 128 + row * len(rows))
-    verdict = _verdicts(calibrations.get("now", {}))
+    fig = new_figure(t, 110 + row * len(rows))
+    verdict = _verdicts(now)
     simple = {"random", "greedy"}  # the unrated bots, named as a group to keep the title short
     beaten = [label for k, label in rows if verdict.get(k) == "beats" and k not in simple]
-    if any(verdict.get(k) == "beats" for k in simple):
-        beaten.insert(0, "the simple bots")
+    if not beaten and any(verdict.get(k) == "beats" for k in simple):
+        beaten = ["the simple bots"]  # named only when nothing rated is beaten: the title is short
     even = [label for k, label in rows if verdict.get(k) == "even"]
-    games = _games(calibrations.get("now", {}))
     title = f"It beats {_join(beaten)}" if beaten else "Who it beats"
     if even:
-        title += f", and is now even with {_join(even)}"
+        title += f" and is even with {_join(even)}"
     heading(
         fig,
         t,
         title,
-        f"Score against each opponent (wins plus half the draws), {games} games each. "
-        "Bold: a win beyond the margin of error.",
+        f"{calibrations['now_label'].capitalize()}: score (wins plus half the draws) over "
+        f"{_games(now)} games each. Bold: a win beyond the margin of error.",
     )
-    h = fig.get_size_inches()[1] * 72
-    for i, (label, color) in enumerate(
-        [("hand-written seed", t["before"]), (calibrations["now_label"], t["blue"])]
-    ):
-        x = 16 + i * 170
-        fig.text((x + 6) / WIDTH, 1 - 70 / h, "●", color=color, fontsize=13, va="center")
-        fig.text((x + 22) / WIDTH, 1 - 70 / h, label, color=t["text"], fontsize=11, va="center")
-    ax = add_axes(fig, top_px=92, bottom_px=36, left_px=128, right_px=64)
+    ax = add_axes(fig, top_px=70, bottom_px=36, left_px=128, right_px=64)
     style(ax, t, grid="x")
     ax.spines["bottom"].set_visible(False)
     ax.set_xlim(0, 1)
@@ -368,16 +450,10 @@ def chart_scorecard(calibrations: dict, t: dict, out: Path) -> None:
     ax.set_yticks(range(len(rows)), [label for _, label in rows])
     ax.tick_params(axis="y", colors=t["text"])
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0%", "25%", "50%", "75%", "100%"])
-    ax.axvline(0.5, color=t["muted"], lw=1, ls=(0, (4, 3)), zorder=1)
     for i, (key, _) in enumerate(rows):
-        a = after[key]
-        b = before.get(key)
-        if b is not None:
-            ax.plot([b, a], [i, i], color=t["grid"], lw=4, zorder=2, solid_capstyle="round")
-            dots(ax, t, [b], [i], t["before"], zorder=3)
-        dots(ax, t, [a], [i], t["blue"], zorder=4)
+        hbar(ax, i, 0, after[key], t["blue"], height_px=16)
         ax.annotate(
-            f"{a:.0%}",
+            f"{after[key]:.0%}",
             (1, i),
             xytext=(10, 0),
             textcoords="offset points",
@@ -387,6 +463,7 @@ def chart_scorecard(calibrations: dict, t: dict, out: Path) -> None:
             fontweight="bold" if verdict.get(key) == "beats" else "normal",
             annotation_clip=False,
         )
+    ax.axvline(0.5, color=t["text"], lw=1, ls=(0, (4, 3)), zorder=5)
     save(fig, out)
 
 
@@ -439,7 +516,7 @@ def chart_lanes(ledger: list[dict], t: dict, out: Path) -> None:
 
 
 CHARTS = {
-    "climb": ("ratings", chart_climb),
+    "climb": ("all", chart_climb),
     "scorecard": ("calibrations", chart_scorecard),
     "lanes": ("ledger", chart_lanes),
 }
@@ -447,30 +524,36 @@ OLD_CHARTS = ("hero", "progress", "gates")
 
 
 def load_data(state: Path) -> dict:
-    snapshot = RESULTS / "swarm"
     if state.exists():  # refresh the published copy of the swarm's records
-        snapshot.mkdir(parents=True, exist_ok=True)
+        SNAPSHOT.mkdir(parents=True, exist_ok=True)
         for name in ("history.csv", "ledger.jsonl"):
             if (state / name).exists():
-                shutil.copyfile(state / name, snapshot / name)
-    ratings = RESULTS / "ratings.json"
-    # The newest full calibration, bench/results/calibration-genN.json, against the seed's.
+                shutil.copyfile(state / name, SNAPSHOT / name)
+        log = state / "run.log"
+        if log.exists() and (state / "history.csv").exists():
+            first = datetime.fromisoformat(load_history(state / "history.csv")[0]["time"])
+            save_runs(parse_runs(log.read_text(), first), SNAPSHOT / "runs.csv")
+    ratings = RESULTS / "ratings-zero.json"
+    # The newest full calibration of the zero line, bench/results/calibration-zero-genN.json.
     by_gen = {
         int(m.group(1)): f
-        for f in RESULTS.glob("calibration-gen*.json")
-        if (m := re.fullmatch(r"calibration-gen(\d+)\.json", f.name))
+        for f in RESULTS.glob("calibration-zero-gen*.json")
+        if (m := re.fullmatch(r"calibration-zero-gen(\d+)\.json", f.name))
     }
-    seed = RESULTS / "calibration-seed.json"
     latest = max(by_gen) if by_gen else None
-    return {
+    history = SNAPSHOT / "history.csv"
+    data = {
         "ratings": json.loads(ratings.read_text()) if ratings.exists() else {},
+        "history": load_history(history) if history.exists() else [],
+        "runs": load_runs(SNAPSHOT / "runs.csv"),
         "calibrations": {
-            "seed": json.loads(seed.read_text()) if seed.exists() else {},
             "now": json.loads(by_gen[latest].read_text()) if latest is not None else {},
             "now_label": f"generation {latest}",
         },
-        "ledger": load_ledger(snapshot / "ledger.jsonl"),
+        "ledger": load_ledger(SNAPSHOT / "ledger.jsonl"),
     }
+    data["all"] = data
+    return data
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -486,9 +569,13 @@ def main(argv: list[str] | None = None) -> None:
     for name, (source, draw) in CHARTS.items():
         for mode, theme in THEMES.items():
             out = args.out / f"{name}-{mode}.svg"
+            before = out.stat().st_mtime_ns if out.exists() else None
             draw(data[source], theme, out)
-            if out.exists():
-                print(f"wrote {out.relative_to(REPO) if out.is_relative_to(REPO) else out}")
+            shown = out.relative_to(REPO) if out.is_relative_to(REPO) else out
+            if out.exists() and out.stat().st_mtime_ns != before:
+                print(f"wrote {shown}")
+            else:
+                print(f"skipped {shown}: not enough data")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,380 @@
+{
+ "scale": "Lichess (human)",
+ "line": "zero",
+ "anchors": [
+  "random",
+  "maia-1100",
+  "stockfish-1320"
+ ],
+ "games_per_anchor": 200,
+ "generations": [
+  {
+   "gen": 0,
+   "commit": "178d7c92a2",
+   "lane": "",
+   "summary": "empty rulebook",
+   "ifs": 0,
+   "rating": null,
+   "plus_minus_95": null,
+   "scores": {
+    "random": 0.515,
+    "maia-1100": 0.0525,
+    "stockfish-1320": 0.0075
+   },
+   "estimates": {}
+  },
+  {
+   "gen": 1,
+   "commit": "8ab1679493",
+   "lane": "tactics",
+   "summary": "Added `modules/free_material.py`, which proposes captures and promotions whose net material gain after every recapture is positive (via `view.see`), with priority equal to that gain.",
+   "ifs": 5,
+   "rating": null,
+   "plus_minus_95": null,
+   "scores": {
+    "random": 0.6525,
+    "maia-1100": 0.0525,
+    "stockfish-1320": 0.0125
+   },
+   "estimates": {}
+  },
+  {
+   "gen": 3,
+   "commit": "c99602cb58",
+   "lane": "endgames",
+   "summary": "Add `modules/passed_pawns.py`: queen promotion (priority 800) and safe passed-pawn pushes (priority 75\u2013150), both skipping stalemates. Promotion puzzles go from 11.2% to 39.2%.",
+   "ifs": 19,
+   "rating": null,
+   "plus_minus_95": null,
+   "scores": {
+    "random": 0.985,
+    "maia-1100": 0.05,
+    "stockfish-1320": 0.0225
+   },
+   "estimates": {}
+  },
+  {
+   "gen": 6,
+   "commit": "db786ca3fc",
+   "lane": "tactics",
+   "summary": "modules/double_attack.py` proposes quiet moves that create two winnable threats at once (forks, discovered attacks, checks that also hit a piece), when the enemy cannot win anything of ours for as much.",
+   "ifs": 44,
+   "rating": 766,
+   "plus_minus_95": 56,
+   "scores": {
+    "random": 0.99,
+    "maia-1100": 0.1275,
+    "stockfish-1320": 0.095
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 766,
+     "plus_minus_95": 56,
+     "from": [
+      "maia-1100"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 8,
+   "commit": "87f704aba6",
+   "lane": "positional",
+   "summary": "add `modules/activity.py`, which moves rooks onto open or semi-open files (priority 40 or 30) and gives knights, bishops and, after the opening, queens a priority of 10 + 3 per extra square they reach (capped at 30, or 20 for the queen), all only on quiet moves that pass SEE and don't stalemate.",
+   "ifs": 61,
+   "rating": 851,
+   "plus_minus_95": 56,
+   "scores": {
+    "random": 0.9975,
+    "maia-1100": 0.1925,
+    "stockfish-1320": 0.12
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 851,
+     "plus_minus_95": 56,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 974,
+     "plus_minus_95": 66,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 9,
+   "commit": "959840fb40",
+   "lane": "defense",
+   "summary": "defense_hanging` now also proposes quiet moves that leave nothing hanging, at priority 1\u201320, so they replace random moves in positions where no other rule has an idea.",
+   "ifs": 61,
+   "rating": 907,
+   "plus_minus_95": 42,
+   "scores": {
+    "random": 0.995,
+    "maia-1100": 0.2475,
+    "stockfish-1320": 0.135
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 907,
+     "plus_minus_95": 42,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 997,
+     "plus_minus_95": 65,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 12,
+   "commit": "d04e6a3b70",
+   "lane": "tactics",
+   "summary": "add `modules/trapped.py`, which proposes a quiet move that attacks an undefended enemy piece (not a pawn or king) with no safe square to flee to, at priority half the material won.",
+   "ifs": 123,
+   "rating": 942,
+   "plus_minus_95": 40,
+   "scores": {
+    "random": 0.9925,
+    "maia-1100": 0.2875,
+    "stockfish-1320": 0.2175
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 942,
+     "plus_minus_95": 40,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1098,
+     "plus_minus_95": 55,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 14,
+   "commit": "354c47e45f",
+   "lane": "positional",
+   "summary": "add `modules/pawn_tempo.py`, which proposes a quiet one- or two-square pawn push that attacks an enemy knight, bishop, rook or queen we would win, at priority 20 + 1 per 100 cp (capped at 24), only when the pawn is safe and the enemy cannot win anything of ours at least as big.",
+   "ifs": 132,
+   "rating": 985,
+   "plus_minus_95": 41,
+   "scores": {
+    "random": 0.9875,
+    "maia-1100": 0.34,
+    "stockfish-1320": 0.265
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 985,
+     "plus_minus_95": 41,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1143,
+     "plus_minus_95": 51,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 17,
+   "commit": "f42440cd45",
+   "lane": "arbiter",
+   "summary": "arbiter breaks equal-score ties in favour of a checking move, so a check is played before a quiet move with the same score.",
+   "ifs": 139,
+   "rating": 1004,
+   "plus_minus_95": 38,
+   "scores": {
+    "random": 0.9925,
+    "maia-1100": 0.365,
+    "stockfish-1320": 0.3175
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1004,
+     "plus_minus_95": 38,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1187,
+     "plus_minus_95": 45,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 19,
+   "commit": "a769b2aab8",
+   "lane": "arbiter",
+   "summary": "arbiter treats a repeated position as a draw: \u2212150 when we lead by a pawn or more, +150 when we trail by a clear piece (300 or more).",
+   "ifs": 148,
+   "rating": 1040,
+   "plus_minus_95": 38,
+   "scores": {
+    "random": 0.99,
+    "maia-1100": 0.415,
+    "stockfish-1320": 0.3525
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1040,
+     "plus_minus_95": 38,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1214,
+     "plus_minus_95": 45,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 20,
+   "commit": "5f4c42d123",
+   "lane": "arbiter",
+   "summary": "arbiter scores a tactics_win capture on a base of 100 instead of 1000 when it leaves another of our pieces en prise, so saving that piece can win; clean captures keep the full base.",
+   "ifs": 149,
+   "rating": 1040,
+   "plus_minus_95": 41,
+   "scores": {
+    "random": 0.9875,
+    "maia-1100": 0.415,
+    "stockfish-1320": 0.3525
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1040,
+     "plus_minus_95": 41,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1214,
+     "plus_minus_95": 45,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 23,
+   "commit": "54a945cd78",
+   "lane": "tactics",
+   "summary": "the arbiter now also charges the material an enemy knight jump or pawn push would win by forking two of our pieces, using a new helper `modules/_fork_risk.py`. It adds one import and one line to `arbiter.risk`, so a merge conflict is less likely.",
+   "ifs": 176,
+   "rating": 1110,
+   "plus_minus_95": 43,
+   "scores": {
+    "random": 0.9975,
+    "maia-1100": 0.515,
+    "stockfish-1320": 0.375
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1110,
+     "plus_minus_95": 43,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1231,
+     "plus_minus_95": 46,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 25,
+   "commit": "d121aa6a87",
+   "lane": "arbiter",
+   "summary": "arbiter adds a small room-to-move term (up to \u00b120 points) to every proposal's score. It counts the change in safe squares our knights, bishops, rooks and queen reach, minus the opponent's, using a new helper `_mobility.py`.",
+   "ifs": 188,
+   "rating": 1128,
+   "plus_minus_95": 37,
+   "scores": {
+    "random": 0.9975,
+    "maia-1100": 0.54,
+    "stockfish-1320": 0.475
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1128,
+     "plus_minus_95": 37,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1303,
+     "plus_minus_95": 42,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  },
+  {
+   "gen": 29,
+   "commit": "016502c8c8",
+   "lane": "positional",
+   "summary": "the arbiter adds a small \"new threat\" term (up to +12 points) to any move that newly attacks an enemy piece or pawn we would win by exchange, using a new helper `_threat.py`.",
+   "ifs": 194,
+   "rating": 1112,
+   "plus_minus_95": 35,
+   "scores": {
+    "random": 1.0,
+    "maia-1100": 0.5175,
+    "stockfish-1320": 0.48
+   },
+   "estimates": {
+    "Lichess (human)": {
+     "rating": 1112,
+     "plus_minus_95": 35,
+     "from": [
+      "maia-1100"
+     ]
+    },
+    "Stockfish UCI_Elo": {
+     "rating": 1306,
+     "plus_minus_95": 41,
+     "from": [
+      "stockfish-1320"
+     ]
+    }
+   }
+  }
+ ]
+}
