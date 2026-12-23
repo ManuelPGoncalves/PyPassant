@@ -39,10 +39,12 @@ LANES: dict[str, str] = {
         "These are small priority nudges, but most moves of a game are quiet ones."
     ),
     "arbiter": (
-        "Own `modules/arbiter.py`. It doesn't exist yet: until it does, the runtime plays "
-        "the highest-priority proposal. An arbiter can weigh several rules proposing the "
-        "same move, account for the risk a move takes, and veto blunders. Changes here "
-        "affect every move, so keep them principled."
+        "Own `modules/arbiter.py`, the `choose(view, proposals)` that picks one proposal "
+        "(without it, the runtime plays the highest priority). An arbiter can weigh several "
+        "rules proposing the same move, account for the risk a move takes, and veto "
+        "blunders. Changes here affect every move, so keep them principled. Several agents "
+        "change this file: put new logic in a helper module (`modules/_name.py`) and keep "
+        "your edit to `arbiter.py` to a line or two, so it merges cleanly."
     ),
     "endgames": (
         "Convert won endings and hold drawn ones: mate with K+Q or K+R against a bare "
@@ -55,15 +57,20 @@ LANES: dict[str, str] = {
     ),
 }
 
-# No steward at first: there is nothing to prune yet. Add one with a longer team later.
+# The roster, in order: a run with --agents N takes the first N. The first six are the
+# lanes still finding gains after five hours (the steward had not run yet; tactics and
+# defense agents reported their lanes saturated for one-ply rules).
 TEAM: list[tuple[str, str]] = [
+    ("steward", "steward"),
+    ("arbiter", "arbiter"),
+    ("arbiter-b", "arbiter"),
+    ("endgames-a", "endgames"),
+    ("endgames-b", "endgames"),
+    ("positional-a", "positional"),
     ("tactics-a", "tactics"),
     ("defense-a", "defense"),
-    ("positional-a", "positional"),
-    ("arbiter", "arbiter"),
     ("tactics-b", "tactics"),
     ("defense-b", "defense"),
-    ("endgames-a", "endgames"),
     ("positional-b", "positional"),
     ("tactics-c", "tactics"),
     ("defense-c", "defense"),
