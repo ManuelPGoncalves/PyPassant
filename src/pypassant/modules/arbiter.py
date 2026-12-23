@@ -16,6 +16,11 @@ an earlier position costs REPEAT_SWING. When we are a clear piece down, it earns
 same amount, since a draw then beats a loss. In between, repetition changes nothing.
 The swing only breaks near-ties: a proposal with a much higher score still wins.
 
+Piece placement breaks the ties the rules leave. Every proposal also gains a few points
+(a quarter of the classic table difference, see ``knowledge/placement.py``) for moving
+a piece to a better square: a knight toward the centre, a king behind its pawns until
+the queens are gone and then into the centre. It is far too small to overturn a tactic.
+
 A won ending is mopped up. When we lead by a rook or more and the opponent has only a
 king and pawns, every proposal also scores by how little room it leaves the enemy king
 and how close our king walks to it (see ``_mop_up``), and a move that stalemates costs
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 import chess
 
+from pypassant.knowledge import placement as _placement
 from pypassant.modules import _mop_up
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
@@ -96,6 +102,27 @@ def repeat_swing(view: BoardView) -> int:
     return 0
 
 
+#: A move's change in piece placement (see knowledge/placement.py) is divided by this
+#: before it joins the score, so it is a few points: enough to choose between quiet
+#: moves the rules rate alike, far too little to overturn a tactic. 0 = off.
+PLACEMENT_DIVISOR = 4
+
+
+def placement(view: BoardView, move: chess.Move) -> int:
+    """How much better the moved piece stands on its new square than on its old one."""
+    if not PLACEMENT_DIVISOR:
+        return 0
+    us = view.turn
+    piece = view.piece_type_at(move.from_square)
+    # With the queens gone the king belongs in the centre, not behind its pawns.
+    endgame = not view.pieces(chess.QUEEN, chess.WHITE) and not view.pieces(chess.QUEEN, chess.BLACK)
+    landed = move.promotion or piece
+    gain = _placement.value(landed, move.to_square, us, endgame) - _placement.value(
+        piece, move.from_square, us, endgame
+    )
+    return int(gain / PLACEMENT_DIVISOR)
+
+
 def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     """Every proposal, best first.
 
@@ -114,6 +141,14 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
             else "no risk to our other pieces"
         ]
         score = weight(view, p, at_risk) - at_risk
+        shift = placement(view, p.move)
+        if shift:
+            score += shift
+            notes.append(
+                f"piece placement {shift:+d}: the piece stands better there"
+                if shift > 0
+                else f"piece placement {shift:+d}: the piece stands worse there"
+            )
         if mopping:
             extra = _mop_up.bonus(view, view.after(p.move))
             score += extra
