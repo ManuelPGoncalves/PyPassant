@@ -35,7 +35,7 @@ def propose(view: BoardView) -> Iterator[Proposal]:
     them = not us
     before = _threats(view, us)
     for move in view.legal_moves:
-        # Captures belong to free_material; the king does not fork.
+        # Captures belong to tactics_win; the king does not fork.
         if view.is_capture(move) or view.piece_type_at(move.from_square) == chess.KING:
             continue
         after = view.after(move)
