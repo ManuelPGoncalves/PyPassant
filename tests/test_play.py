@@ -43,7 +43,8 @@ def test_a_short_game_with_commands():
     text = "\n".join(output)
     assert result == "1-0"
     assert "You win by checkmate" in text
-    assert "mate_in_one" in text  # the hint explains the mating move
+    hint = text.split("would consider, in your place:")[1].splitlines()[1]
+    assert "Qxf7#" in hint  # the hint's best idea is the mate
     assert "isn't a legal move" in text
 
 

@@ -710,7 +710,7 @@ button.module::after { content: " ↗"; color: var(--muted); font-size: 11px; }
       const li = h('li', i === 0 ? 'top' : '');
       const parts = h('span', 'parts');
       parts.append(h('span', '', `rule ${r.priority >= 0 ? '+' : ''}${r.priority}`));
-      for (const bit of (r.note || '').split(', ').filter(Boolean)) parts.append(h('span', '', bit));
+      for (const bit of (r.note || '').split(/[;,] /).filter(Boolean)) parts.append(h('span', '', bit));
       li.append(h('span', 'mv', r.san), moduleChip(r.module, 'mod'), h('span', 'score', fmtScore(r.score)));
       li.append(h('span', 'reason', r.reason), parts);
       li.addEventListener('mouseenter', () => drawArrows([{ uci: r.uci, color }]));

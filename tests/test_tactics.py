@@ -60,5 +60,7 @@ def test_avoids_stalemate_when_winning(engine):
 
 
 def test_plays_book_from_the_start(engine):
+    # The head-start line's opening book. Other rulebooks may have none.
+    pytest.importorskip("pypassant.knowledge.openings")
     decision = engine.choose(chess.Board())
     assert decision.module == "opening_book"

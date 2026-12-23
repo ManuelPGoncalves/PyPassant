@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import chess
 import pytest
 
+import pypassant.modules
 from pypassant.runtime import default_arbiter
 from pypassant.runtime.engine import Engine
 from pypassant.runtime.loader import RuleModule, discover
@@ -60,7 +63,8 @@ def test_exchange_value_for_the_side_not_to_move():
 def test_discover_finds_rules_and_arbiter():
     rules, arbiter = discover()
     names = [r.name for r in rules]
-    assert "mate_in_one" in names
+    files = Path(pypassant.modules.__file__).parent
+    assert names and all((files / f"{n}.py").exists() for n in names)
     assert "arbiter" not in names
     assert not any(n.startswith("_") for n in names)
     assert callable(arbiter.choose)

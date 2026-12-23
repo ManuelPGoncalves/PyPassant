@@ -6,22 +6,23 @@ import pytest
 
 from pypassant.runtime.engine import Engine
 
-#: The zero line starts from an empty rulebook. Tests that assume the hand-written
-#: seed's rules carry the `seeded` marker and are skipped there.
+#: The zero line's branch starts from an empty rulebook. Tests that need a rulebook that
+#: already plays (mates in one, names a rule) carry the `seeded` marker and are skipped
+#: there. main and the head-start line run them.
 ROOT = Path(__file__).resolve().parents[1]
 ZERO_LINE = (ROOT / ".zero-line").exists()
 
 
 def pytest_configure(config):
     config.addinivalue_line(
-        "markers", "seeded: needs the hand-written seed's rules; skipped on the zero line"
+        "markers", "seeded: needs a rulebook that already plays; skipped on the zero line's branch"
     )
 
 
 def pytest_collection_modifyitems(config, items):
     if not ZERO_LINE:
         return
-    skip = pytest.mark.skip(reason="assumes the seed's rules; this is the zero line")
+    skip = pytest.mark.skip(reason="needs a rulebook that already plays; this is the zero line")
     for item in items:
         if "seeded" in item.keywords:
             item.add_marker(skip)
