@@ -57,12 +57,57 @@ def _fork_gain(
     return 0
 
 
+#: A pawn that becomes a queen is worth this much more than the pawn.
+PROMOTION_GAIN = VALUES[chess.QUEEN] - PAWN
+
+
+def _promotion_gain(after: BoardView, us: chess.Color, square: int) -> int:
+    """What the enemy pawn on `square` (one step from the last rank) wins by promoting next move.
+
+    It can push, or capture one of our pieces, onto the last rank. A new queen we cannot
+    take is worth PROMOTION_GAIN. If we can take it, they only come out ahead when the
+    square is defended: they lose the pawn and win the piece that took the queen.
+    """
+    them = not us
+    step = 8 if them == chess.WHITE else -8
+    options = []  # (landing square, value of the piece it captures)
+    if after.piece_at(square + step) is None:
+        options.append((square + step, 0))
+    for landing in chess.SquareSet(chess.BB_PAWN_ATTACKS[them][square] & after.occupied_by(us).mask):
+        options.append((landing, VALUES.get(after.piece_type_at(landing), PAWN)))
+    best = 0
+    for landing, captured in options:
+        defenders = [s for s in after.attackers(them, landing) if s != square]
+        takers = [
+            s for s in after.attackers(us, landing) if defenders == [] or after.piece_type_at(s) != chess.KING
+        ]
+        if not takers:
+            gain = captured + PROMOTION_GAIN
+        else:
+            cheapest = min(VALUES.get(after.piece_type_at(s), PAWN) for s in takers)
+            gain = captured + (cheapest - PAWN if defenders else -PAWN)
+        best = max(best, gain)
+    return best
+
+
+def promotion_risk(after: BoardView, us: chess.Color) -> int:
+    """Most the opponent wins by promoting a pawn that stands one step from the last rank."""
+    them = not us
+    seventh = 6 if them == chess.WHITE else 1
+    worst = 0
+    for square in after.pieces(chess.PAWN, them):
+        if chess.square_rank(square) == seventh and not after.is_pinned(them, square):
+            worst = max(worst, _promotion_gain(after, us, square))
+    return worst
+
+
 def fork_risk(after: BoardView, us: chess.Color) -> int:
-    """Most material the opponent wins with one knight jump or pawn push forking our pieces."""
+    """Most material the opponent wins with one knight jump or pawn push forking our pieces,
+    or by promoting a pawn we cannot stop."""
     if after.is_check():
         return 0  # they must answer our check first
     them = not us
-    worst = 0
+    worst = promotion_risk(after, us)
     for square in after.pieces(chess.KNIGHT, them):
         if after.is_pinned(them, square):
             continue
