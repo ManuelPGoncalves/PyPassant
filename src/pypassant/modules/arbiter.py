@@ -32,7 +32,7 @@ from __future__ import annotations
 import chess
 
 from pypassant.knowledge import placement as _placement
-from pypassant.modules import _mop_up
+from pypassant.modules import _fork_risk, _mop_up
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
 
@@ -53,7 +53,8 @@ def risk(view: BoardView, move: chess.Move) -> int:
             continue
         if after.is_attacked_by(them, square):
             worst = max(worst, after.exchange_value(square, by=them))
-    return worst
+    # A knight jump or pawn push that forks two of our pieces wins one of them next move.
+    return max(worst, _fork_risk.fork_risk(after, view.turn))
 
 
 CHECK_TIE_BREAK = True
