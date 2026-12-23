@@ -26,6 +26,7 @@ from collections.abc import Iterator
 
 import chess
 
+from pypassant.modules import _common
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
 
@@ -216,16 +217,6 @@ def _mate_threat(view: BoardView, them: chess.Color) -> bool:
     return False
 
 
-def _most_lost(view: BoardView, us: chess.Color) -> int:
-    """The most the opponent can win by capturing one of our pieces, if they move in `view`."""
-    them = not us
-    worst = 0
-    for square in view.occupied_by(us):
-        if view.is_attacked_by(them, square):
-            worst = max(worst, view.exchange_value(square, by=them))
-    return worst
-
-
 def propose(view: BoardView) -> Iterator[Proposal]:
     us = view.turn
     them = not us
@@ -235,7 +226,7 @@ def propose(view: BoardView) -> Iterator[Proposal]:
         after = view.after(move)
         # In check, the opponent must answer the check, so it is not a free threat.
         if after.is_check() or not _mate_threat(after, them):
-            left = _most_lost(after, us)
+            left = _common.most_lost(after, us)
             yield Proposal(
                 move,
                 STOP_PRIORITY - left,

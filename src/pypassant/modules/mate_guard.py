@@ -19,6 +19,7 @@ from collections.abc import Iterator
 
 import chess
 
+from pypassant.modules import _common
 from pypassant.modules.defense_mate import _mate_threat
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
@@ -32,21 +33,6 @@ SAFE_PRIORITY = 2900
 ACTIVITY_MAX = 19
 
 
-def _balance(view: BoardView, us: chess.Color) -> int:
-    """Our material minus theirs, in centipawns."""
-    return view.material(us) - view.material(not us)
-
-
-def _most_lost(view: BoardView, us: chess.Color) -> int:
-    """The most the opponent wins by capturing one of our pieces, if they move in `view`."""
-    them = not us
-    worst = 0
-    for square in view.occupied_by(us):
-        if view.is_attacked_by(them, square):
-            worst = max(worst, view.exchange_value(square, by=them))
-    return worst
-
-
 def _allows_mate(after: BoardView, them: chess.Color) -> bool:
     """True if, after our move, the opponent has a checking move that mates us.
 
@@ -56,11 +42,6 @@ def _allows_mate(after: BoardView, them: chess.Color) -> bool:
     if after.is_check() or after.is_checkmate():
         return False
     return _mate_threat(after, them)
-
-
-def _activity(view: BoardView, us: chess.Color) -> int:
-    """Squares attacked by our pieces in total, as a small tie-break."""
-    return min(sum(len(view.attacks(square)) for square in view.occupied_by(us)) // 4, ACTIVITY_MAX)
 
 
 def propose(view: BoardView) -> Iterator[Proposal]:
@@ -74,13 +55,14 @@ def propose(view: BoardView) -> Iterator[Proposal]:
         options.append((move, after, _allows_mate(after, them)))
     if not any(allows for _, _, allows in options):
         return  # no move of ours allows a mate in one: nothing to guard
-    balance = _balance(view, us)
+    balance = _common.balance(view, us)
     for move, after, allows in options:
         if allows:
             continue
-        gain = _balance(after, us) - balance
-        left = _most_lost(after, us)
-        priority = SAFE_PRIORITY + gain - left + _activity(after, us)
+        gain = _common.balance(after, us) - balance
+        left = _common.most_lost(after, us)
+        busy = min(_common.activity(after, us) // 4, ACTIVITY_MAX)  # a small tie-break
+        priority = SAFE_PRIORITY + gain - left + busy
         yield Proposal(
             move,
             priority,

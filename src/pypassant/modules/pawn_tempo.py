@@ -24,6 +24,7 @@ from collections.abc import Iterator
 
 import chess
 
+from pypassant.modules import _common
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
 
@@ -33,12 +34,6 @@ TEMPO_BASE = 20
 TEMPO_CAP = 24
 
 _TARGETS = (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
-_NAMES = {
-    chess.KNIGHT: "knight",
-    chess.BISHOP: "bishop",
-    chess.ROOK: "rook",
-    chess.QUEEN: "queen",
-}
 
 
 def propose(view: BoardView) -> Iterator[Proposal]:
@@ -52,12 +47,12 @@ def propose(view: BoardView) -> Iterator[Proposal]:
         target, gain = _tempo_target(after, move.to_square, us)
         if target is None or view.see(move) < 0 or after.is_stalemate():
             continue
-        if _hanging_gain(after, us) >= gain:
+        if _common.threat(after, not us) >= gain:
             continue  # the enemy would win something of ours at least as big
         priority = min(TEMPO_CAP, TEMPO_BASE + gain // 100)
         reason = (
             f"push the pawn to {chess.square_name(move.to_square)}, attacking the "
-            f"{_NAMES[after.piece_type_at(target)]} on {chess.square_name(target)}"
+            f"{_common.NAMES[after.piece_type_at(target)]} on {chess.square_name(target)}"
         )
         yield Proposal(move, priority, reason)
 
@@ -73,13 +68,3 @@ def _tempo_target(view: BoardView, pawn: chess.Square, us: chess.Color) -> tuple
         if gain > best_gain:
             best, best_gain = square, gain
     return best, best_gain
-
-
-def _hanging_gain(view: BoardView, us: chess.Color) -> int:
-    """The most the enemy could win by capturing one of our pieces (king excluded)."""
-    best = 0
-    for square in view.occupied_by(us):
-        if view.piece_type_at(square) == chess.KING or not view.is_attacked_by(not us, square):
-            continue
-        best = max(best, view.exchange_value(square, by=not us))
-    return best
