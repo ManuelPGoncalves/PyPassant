@@ -14,14 +14,16 @@ PyPassant's rulebook, one judged change at a time.
 
 | Line | Starts from | Branch | Home |
 |---|---|---|---|
-| `head-start` (default) | the 52-if seed rulebook Claude wrote before the swarm | `head-start` | `../pypassant-swarm/` |
+| `head-start` (default) | the 52-if seed rulebook Claude wrote before the swarm (in a fork without a `head-start` branch: `main`'s rulebook) | `head-start` | `../pypassant-swarm/` |
 | `zero` | an empty rulebook: a random mover | `zero` (no shared history) | `../pypassant-swarm-zero/` |
 
 Pick one with `--line` on `run`, `status` and `stop`. The swarm code always runs from
 this checkout; candidates, and the tests the judge runs, come from the line's branch.
 `python -m swarm init-zero` creates the `zero` branch from `main` without the rulebook,
-the docs or the results. It shares no history with `main`, so tooling fixes reach it
-with `python -m swarm sync-tooling --line zero` (between runs only). On the zero line
+the docs or the results, and with no shared history. `main` ships one line's rulebook
+(today the zero line's), so no line ever merges `main`: that would bring the other line's
+rules. `python -m swarm sync-tooling --line <line>` copies `main`'s tooling onto a line
+and keeps the line's own rulebook (between runs only). On the zero line
 agents get fewer tools (no shell reads and no git; `swarm/tools/changes.py` shows their
 own changes), are denied reads of the other line's folders, and every session's transcript is kept in
 `state/agents/<name>/transcripts/`. `python swarm/tools/audit.py` lists any path a
@@ -55,7 +57,8 @@ rather than stopping.
 `worktrees/` (agents, judge, base, seed), `state/` (`run.log`, `ledger.jsonl` with every
 verdict, `history.csv`, `status.json`, and `agents/<name>/` with NOTES, INBOX and
 session logs). Merges land on the line's branch; agents work on local
-`agents/<line>/<name>` branches. Merging a line into `main` is a human decision.
+`agents/<line>/<name>` branches. Which line's rulebook `main` ships is a human decision:
+copy the line's `src/pypassant/modules/` and `src/pypassant/knowledge/` onto `main`.
 
 **Auth and cost.** By default, agents run on whatever the `claude` CLI is logged in
 with, and the orchestrator removes `ANTHROPIC_API_KEY` from their environment so a

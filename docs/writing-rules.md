@@ -10,11 +10,10 @@ swarm, so hand-written rules are not merged here (see [CONTRIBUTING.md](../CONTR
 ## A complete rule
 
 ```python
-"""A rook on the seventh rank attacks the pawns that haven't moved yet."""
+"""When we are well ahead, trade pieces: an ending with less on the board is easier to win."""
 
 import chess
 
-from pypassant.modules._helpers import relative_rank
 from pypassant.runtime.protocol import Proposal
 
 LANE = "positional"
@@ -22,44 +21,52 @@ LANE = "positional"
 
 def propose(view):
     us = view.turn
+    if view.material(us) - view.material(not us) < 300:  # less than a piece ahead
+        return
     for move in view.legal_moves:
-        if view.piece_type_at(move.from_square) != chess.ROOK:
-            continue
-        if relative_rank(move.to_square, us) == 6 and relative_rank(move.from_square, us) != 6:
-            yield Proposal(move, 8, f"{view.san(move)} puts a rook on the seventh rank")
+        mover = view.piece_type_at(move.from_square)
+        target = view.piece_type_at(move.to_square)
+        if mover != chess.PAWN and target == mover and view.see(move) >= 0:
+            name = chess.piece_name(target)
+            yield Proposal(move, 30, f"{view.san(move)} trades {name}s while we are ahead")
 ```
 
-Save it as `src/pypassant/modules/rook_on_seventh.py` and it is part of the engine.
+Save it as `src/pypassant/modules/trade_when_ahead.py` and it is part of the engine.
 `pypassant explain "<FEN>"` and the board's "Why this move" panel show it at work.
 
 - **`propose(view)`** gets a read-only view of the position and yields `Proposal`s. It
   may yield nothing.
 - **`Proposal(move, priority, reason)`**: a legal move, how much the idea is worth, and
-  a reason in plain English. Start the reason with the move (`view.san(move)`): it is
+  a reason in plain English. Name the move in the reason (`view.san(move)`): it is
   what people read next to every move the engine plays.
 - **`LANE`** is optional: it tells the swarm which agent looks after the file.
 
 ## How your priority is used
 
 The [arbiter](../src/pypassant/modules/arbiter.py) collects every proposal and scores
-each move:
+each one. The swarm wrote it, like the rules, so read it for the details. In short:
 
-> score = the rule's priority + material it captures − material it leaves hanging
-> \+ the priorities of other rules that suggest the same move
+> score = the rule's priority − the most material the opponent can then win from one of
+> our other pieces (forks included) + a few points for piece placement, room to move and
+> a new threat
 
-Checkmate beats everything, and the highest score is played. You don't need to check
-whether your move hangs a piece: the arbiter subtracts that. Pick a priority by comparing
-with the rules already there:
+Checkmate is never penalised, and the highest score is played. You don't need to check
+whether your move hangs another piece: the arbiter subtracts that. If no rule suggests
+anything, the engine plays a random legal move. Pick a priority by comparing with the
+rules already there:
 
 | Rule | Priority | Idea |
 | ---- | -------- | ---- |
-| `mate_in_one` | 1000 | checkmate now |
-| `develop_and_castle` | 45 / 30 / 25 | castle / develop a knight / develop a bishop |
-| `win_material` | 20 | a capture that wins material after all the trades |
-| `piece_activity` | up to 10 | a piece reaches more squares |
-| `safe_fallback` | 0 | every legal move, so there is always something to play |
+| `tactics_win` | 10,000 | checkmate now |
+| `tactics_win` | 1,000 + what it wins | a capture that wins material after all the trades |
+| `defense_mate` | 3,000 | stop the opponent's mate in one |
+| `mate_guard` | 2,900 + material | a move that doesn't allow a mate in one, when others do |
+| `passed_pawns` | 800 / from 60 | promote a pawn / push a safe passed pawn |
+| `development` | 50 to 25 | castle, knights out, pawns to the centre, bishops out |
+| `activity` | up to 40 | a rook to an open file, a piece to more squares |
+| `defense_hanging` | the material kept / 1 to 20 | save a piece / a quiet move that leaves nothing hanging |
 
-A pawn is worth 100, so a priority of 8 says "worth a little under a tenth of a pawn".
+A pawn is worth 100, so a priority of 30 says "worth about a third of a pawn".
 
 ## What a rule may look at
 
@@ -78,9 +85,9 @@ on that position, `legal_moves` and `after()` raise `LookaheadError`.
 | Material | `material(color)` |
 | One move ahead | `after(move)`: the same questions about the position after your move |
 
-Shared helpers live in [`_helpers.py`](../src/pypassant/modules/_helpers.py) (files that
-start with `_` are not rules), and data tables in
-[`src/pypassant/knowledge/`](../src/pypassant/knowledge/).
+Shared helpers live in files that start with `_`, such as
+[`_common.py`](../src/pypassant/modules/_common.py) (they are not rules), and data tables
+in [`src/pypassant/knowledge/`](../src/pypassant/knowledge/).
 
 ## What a rule may not do
 
@@ -110,5 +117,7 @@ a poor guide to what wins games.
 ## Your own engine
 
 A fork can replace the whole rulebook: delete the rules you don't want, keep
-`arbiter.py` and `safe_fallback.py` (or write your own arbiter), and the rest of the
-project (the board, the referee, the swarm) works with it unchanged.
+`arbiter.py` or write your own, and the rest of the project (the board, the referee, the
+swarm) works with it unchanged. With no `arbiter.py` the engine plays the
+highest-priority proposal, and with no rules at all it plays random legal moves: that is
+where the swarm's zero line started.
