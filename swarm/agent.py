@@ -68,14 +68,27 @@ ZERO_ALLOWED_TOOLS = [
     "Bash(.venv/bin/python swarm/tools/changes.py)",
 ]
 ZERO_DISALLOWED_TOOLS = ["Bash(git:*)"]
-OFF_LIMITS = [REPO, default_home("head-start"), REPO.parent / "pypassant-backup-*"]
+
+
+def off_limits() -> list[Path]:
+    """What zero-line agents may not read: the main checkout, the head-start swarm and the
+    backups. The checkout's .venv stays readable (each worktree's .venv links to it, and it
+    holds only libraries, such as python-chess's source). Claude Code checks a path after
+    resolving links, so `.venv/../src` still lands in a denied folder."""
+    checkout = [p for p in sorted(REPO.iterdir()) if p.name != ".venv"]
+    return [*checkout, default_home("head-start"), REPO.parent / "pypassant-backup-*"]
 
 
 def tools_for(settings) -> tuple[list[str], list[str]]:
     """The allowed and disallowed tools for an agent of this line."""
     if not settings.zero:
         return ALLOWED_TOOLS, DISALLOWED_TOOLS
-    denied = [f"{tool}(/{path}/**)" for path in OFF_LIMITS for tool in ("Read", "Edit", "Write")]
+    denied = [
+        f"{tool}(/{path}{tail})"
+        for path in off_limits()
+        for tail in ("", "/**")
+        for tool in ("Read", "Edit", "Write")
+    ]
     return ZERO_ALLOWED_TOOLS, DISALLOWED_TOOLS + ZERO_DISALLOWED_TOOLS + denied
 
 
