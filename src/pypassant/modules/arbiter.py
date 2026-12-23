@@ -15,14 +15,24 @@ A repeated position is a draw. When we are a pawn or more ahead, a move that rep
 an earlier position costs REPEAT_SWING. When we are a clear piece down, it earns the
 same amount, since a draw then beats a loss. In between, repetition changes nothing.
 The swing only breaks near-ties: a proposal with a much higher score still wins.
+
+A won ending is mopped up. When we lead by a rook or more and the opponent has only a
+king and pawns, every proposal also scores by how little room it leaves the enemy king
+and how close our king walks to it (see ``_mop_up``), and a move that stalemates costs
+a thousand. Without that, a queen against a bare king shuffles until the fifty-move rule.
 """
 
 from __future__ import annotations
 
 import chess
 
+from pypassant.modules import _mop_up
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
+
+#: In a won ending against a bare king, score moves by how little room they leave it.
+#: False = the arbiter as before.
+MOP_UP = True
 
 
 def risk(view: BoardView, move: chess.Move) -> int:
@@ -94,6 +104,7 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     they were proposed in.
     """
     swing = repeat_swing(view)
+    mopping = MOP_UP and _mop_up.active(view)
     ranked = []
     for p in proposals:
         at_risk = risk(view, p.move)
@@ -103,6 +114,14 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
             else "no risk to our other pieces"
         ]
         score = weight(view, p, at_risk) - at_risk
+        if mopping:
+            extra = _mop_up.bonus(view, view.after(p.move))
+            score += extra
+            notes.append(
+                "stalemates the opponent: a draw"
+                if extra <= -_mop_up.STALEMATE_COST // 2
+                else "won ending: leaves the enemy king less room"
+            )
         if swing and view.after(p.move).is_repetition(2):
             score += swing
             notes.append(
