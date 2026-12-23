@@ -21,6 +21,10 @@ Piece placement breaks the ties the rules leave. Every proposal also gains a few
 a piece to a better square: a knight toward the centre, a king behind its pawns until
 the queens are gone and then into the centre. It is far too small to overturn a tactic.
 
+Room to move counts too. Every proposal also gains or loses a few points for how much the
+move changes the safe squares our pieces reach compared with theirs (see ``_mobility``):
+a move that frees a bishop or boxes in an enemy knight is worth a little more.
+
 A won ending is mopped up. When we lead by a rook or more and the opponent has only a
 king and pawns, every proposal also scores by how little room it leaves the enemy king
 and how close our king walks to it (see ``_mop_up``), and a move that stalemates costs
@@ -32,7 +36,7 @@ from __future__ import annotations
 import chess
 
 from pypassant.knowledge import placement as _placement
-from pypassant.modules import _fork_risk, _mop_up
+from pypassant.modules import _fork_risk, _mobility, _mop_up
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
 
@@ -124,6 +128,21 @@ def placement(view: BoardView, move: chess.Move) -> int:
     return int(gain / PLACEMENT_DIVISOR)
 
 
+#: A move's change in room to move (see ``_mobility``: our safe squares minus theirs, weighted
+#: by piece) is divided by this before it joins the score. 0 = off.
+MOBILITY_DIVISOR = 2
+#: The most points the mobility term can add or take away, so it never overturns a tactic.
+MOBILITY_CAP = 20
+
+
+def mobility(view: BoardView, move: chess.Move, before: int) -> int:
+    """How much more room to move our pieces have, compared with theirs, after `move`."""
+    if not MOBILITY_DIVISOR:
+        return 0
+    change = _mobility.balance(view.after(move), view.turn) - before
+    return max(-MOBILITY_CAP, min(MOBILITY_CAP, int(change / MOBILITY_DIVISOR)))
+
+
 def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     """Every proposal, best first.
 
@@ -133,6 +152,7 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     """
     swing = repeat_swing(view)
     mopping = MOP_UP and _mop_up.active(view)
+    before = _mobility.balance(view, view.turn) if MOBILITY_DIVISOR else 0
     ranked = []
     for p in proposals:
         at_risk = risk(view, p.move)
@@ -149,6 +169,14 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
                 f"piece placement {shift:+d}: the piece stands better there"
                 if shift > 0
                 else f"piece placement {shift:+d}: the piece stands worse there"
+            )
+        room = mobility(view, p.move, before)
+        if room:
+            score += room
+            notes.append(
+                f"room to move {room:+d}: our pieces gain space compared with theirs"
+                if room > 0
+                else f"room to move {room:+d}: our pieces lose space compared with theirs"
             )
         if mopping:
             extra = _mop_up.bonus(view, view.after(p.move))
