@@ -9,6 +9,11 @@ the move has already priced the trade there.
 With no risk anywhere this is the runtime's default (the highest priority wins), so
 the arbiter only changes a choice when the top proposal drops material elsewhere.
 A checkmate is never penalised. Ties go to the proposal that came first.
+
+A repeated position is a draw. When we are a pawn or more ahead, a move that repeats
+an earlier position costs REPEAT_SWING. When we are a clear piece down, it earns the
+same amount, since a draw then beats a loss. In between, repetition changes nothing.
+The swing only breaks near-ties: a proposal with a much higher score still wins.
 """
 
 from __future__ import annotations
@@ -36,6 +41,24 @@ def risk(view: BoardView, move: chess.Move) -> int:
 
 CHECK_TIE_BREAK = True
 
+#: Material lead (centipawns) at which a repeated position costs us: a pawn is enough.
+REPEAT_LEAD = 100
+#: Material deficit at which a repeated position is welcome: a clear piece down, since a
+#: draw is only a relief from a lost position.
+REPEAT_DEFICIT = 300
+#: Score change for a move that repeats an earlier position.
+REPEAT_SWING = 150
+
+
+def repeat_swing(view: BoardView) -> int:
+    """Score change for a move that repeats a position, from the material balance now."""
+    lead = view.material(view.turn) - view.material(not view.turn)
+    if lead >= REPEAT_LEAD:
+        return -REPEAT_SWING
+    if lead <= -REPEAT_DEFICIT:
+        return REPEAT_SWING
+    return 0
+
 
 def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     """Every proposal, best first.
@@ -44,15 +67,24 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
     it cannot use that turn to win something back. Otherwise they keep the order
     they were proposed in.
     """
+    swing = repeat_swing(view)
     ranked = []
     for p in proposals:
         at_risk = risk(view, p.move)
-        note = (
+        notes = [
             f"risk {at_risk}: the opponent wins {at_risk} points from another piece of ours"
             if at_risk
             else "no risk to our other pieces"
-        )
-        ranked.append(Ranked(p.priority - at_risk, p, note))
+        ]
+        score = p.priority - at_risk
+        if swing and view.after(p.move).is_repetition(2):
+            score += swing
+            notes.append(
+                "repeats an earlier position while ahead: a draw is not what we want"
+                if swing < 0
+                else "repeats an earlier position while behind: a draw is welcome"
+            )
+        ranked.append(Ranked(score, p, "; ".join(notes)))
     if CHECK_TIE_BREAK:
         return sorted(
             ranked, key=lambda r: (-r.score, not view.gives_check(r.proposal.move))
