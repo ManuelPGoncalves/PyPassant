@@ -11,6 +11,7 @@ import pytest
 
 from pypassant.board.game import Game, GameError, rule_source, rulebook_stats
 from pypassant.board.server import make_server, page
+from pypassant.runtime.loader import discover
 
 
 def test_new_game_as_white_waits_for_you():
@@ -106,8 +107,9 @@ def test_bad_start_positions_are_refused():
 def test_rule_source_reads_rulebook_files_only():
     stats = rulebook_stats()
     assert stats["rules"] >= 1 and stats["ifs"] >= 1 and "arbiter" in stats["files"]
-    rule = rule_source("win_material")
-    assert rule["path"] == "src/pypassant/modules/win_material.py"
+    name = discover()[0][0].name  # any rule in the rulebook
+    rule = rule_source(name)
+    assert rule["path"] == f"src/pypassant/modules/{name}.py"
     assert "def propose" in rule["source"] and rule["ifs"] >= 1
     for name in ("../runtime/engine", "/etc/passwd", "__init__", "", "nope"):
         with pytest.raises(GameError):
@@ -158,8 +160,9 @@ def test_server_plays_a_game(server):
     status, data = _request(server, "POST", "/api/undo", {})
     assert status == 200 and json.loads(data)["states"][0]["moves"] == []
 
-    status, data = _request(server, "GET", "/api/rule?name=forks")
-    assert status == 200 and json.loads(data)["name"] == "forks"
+    name = discover()[0][0].name
+    status, data = _request(server, "GET", f"/api/rule?name={name}")
+    assert status == 200 and json.loads(data)["name"] == name
     assert _request(server, "GET", "/api/rule?name=..%2Fruntime%2Fengine")[0] == 404
 
     status, data = _request(server, "POST", "/api/new", {"color": "black"})

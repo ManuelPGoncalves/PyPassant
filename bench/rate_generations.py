@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""Rate every generation of the swarm's rulebook on one scale: the README's top chart.
+"""Play generations of a swarm line against fixed opponents: the README's top chart.
 
-    python bench/rate_generations.py                    # every generation, 250 pairs each
-    python bench/rate_generations.py --gens 0,13 --pairs 20
-    python bench/rate_generations.py --line zero        # the line that started empty
+    python bench/rate_generations.py                    # the zero line, every generation
+    python bench/rate_generations.py --gens 0,17,29 --pairs 100
+    python bench/rate_generations.py --line head-start  # the line grown from the seed
+    python bench/rate_generations.py --anchors maia-1100,maia-1300
 
 A generation is one merged change, and the swarm's history lists its commit. Each
 one is exported with `git archive` and played by calibrate.py against the same
-anchors, from the same openings every time, so the ratings are comparable:
+opponents, from the same openings every time, so the results are comparable:
 
+* zero (the default): a random mover, Maia 1100 and Stockfish 1320, the climb chart's
+  three opponents. A generation too weak for a rated opponent still gets its scores.
+  Writes bench/results/ratings-zero.json.
 * head-start: Maia 1100 and Maia 1300. Writes bench/results/ratings.json.
-* zero: random, greedy, then the head-start line's generations 0 and 13 as rated
-  rungs below Maia (their ratings from ratings.json), then Maia 1100 to 1500. The
-  climb stops once a generation is outclassed twice. A generation too weak for every
-  rated rung gets no rating, only its scores against random and greedy. Writes
-  bench/results/ratings-zero.json.
 
-`make plots` draws the results. Needs the engines in bench/engines/ (see
-bench/engines/README.md). About a minute per generation at 250 pairs on 8 cores.
+`--anchors` takes calibrate.py's names; `head-start-gen0` and `head-start-gen13` add the
+head-start line's generations as rated opponents. `make plots` draws the results. Needs
+the engines in bench/engines/ (see bench/engines/README.md). Games against Stockfish are
+the slow ones: about 4 minutes per generation at 100 pairs on 8 cores.
 """
 
 from __future__ import annotations
@@ -44,15 +45,7 @@ LINES = {
     "zero": {
         "home": REPO.parent / "pypassant-swarm-zero",
         "snapshot": RESULTS / "swarm-zero" / "history.csv",
-        "anchors": (
-            "random",
-            "greedy",
-            "head-start-gen0",
-            "head-start-gen13",
-            "maia-1100",
-            "maia-1300",
-            "maia-1500",
-        ),
+        "anchors": ("random", "maia-1100", "stockfish-1320"),
         "out": RESULTS / "ratings-zero.json",
     },
 }
@@ -104,13 +97,17 @@ def rate(checkout: Path, anchors: tuple, extra: list[str], pairs: int, out: Path
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--line", choices=sorted(LINES), default="head-start")
+    p.add_argument("--line", choices=sorted(LINES), default="zero")
     p.add_argument("--history", type=Path, help="the swarm's history.csv (default: the line's)")
     p.add_argument("--pairs", type=int, default=250, help="game pairs per anchor")
     p.add_argument("--gens", help="comma-separated generations (default: all)")
     p.add_argument("--out", type=Path, help="default: the line's ratings file")
+    p.add_argument(
+        "--anchors", help="comma-separated opponents, in place of the line's (calibrate.py's names)"
+    )
     args = p.parse_args(argv)
     line = LINES[args.line]
+    anchors = tuple(args.anchors.split(",")) if args.anchors else line["anchors"]
     if args.history is None:
         live = line["home"] / "state" / "history.csv"
         args.history = live if live.exists() else line["snapshot"]
@@ -124,13 +121,14 @@ def main(argv: list[str] | None = None) -> None:
 
     generations = []
     with tempfile.TemporaryDirectory() as tmp:
-        extra = head_start_rungs(Path(tmp)) if args.line == "zero" else []
+        wants_rungs = any(a.startswith("head-start-gen") for a in anchors)
+        extra = head_start_rungs(Path(tmp)) if wants_rungs else []
         for row in history:
             gen = int(row["gen"])
             checkout = Path(tmp) / f"gen{gen}"
             export(row["commit"], checkout)
             out = Path(tmp) / f"gen{gen}.json"
-            result = rate(checkout, line["anchors"], extra, args.pairs, out)
+            result = rate(checkout, anchors, extra, args.pairs, out)
             estimate = result["estimates"].get(SCALE, {})
             scores = {m["anchor"]: m["stats"]["score"] for m in result["matches"]}
             generations.append(
@@ -143,6 +141,7 @@ def main(argv: list[str] | None = None) -> None:
                     "rating": estimate.get("rating"),
                     "plus_minus_95": estimate.get("plus_minus_95"),
                     "scores": scores,
+                    "estimates": result["estimates"],
                 }
             )
             if estimate:
@@ -156,7 +155,7 @@ def main(argv: list[str] | None = None) -> None:
             {
                 "scale": SCALE,
                 "line": args.line,
-                "anchors": list(line["anchors"]),
+                "anchors": list(anchors),
                 "games_per_anchor": 2 * args.pairs,
                 "generations": generations,
             },

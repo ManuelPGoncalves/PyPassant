@@ -36,9 +36,10 @@ def test_every_position_gets_proposals():
         assert proposals, board.fen()
 
 
-@pytest.mark.seeded
 def test_opening_lines_are_legal():
-    from pypassant.knowledge.openings import BOOK, LINES
+    # The head-start line's opening book. Other rulebooks may have none.
+    openings = pytest.importorskip("pypassant.knowledge.openings")
+    BOOK, LINES = openings.BOOK, openings.LINES
 
     for line in LINES:
         board = chess.Board()

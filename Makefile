@@ -32,8 +32,8 @@ sprt:
 	rm -rf .sprt-base && mkdir .sprt-base && git archive $(BASE) | tar -x -C .sprt-base
 	$(PY) bench/referee.py pypassant pypassant@.sprt-base --sprt --pairs 3000
 
-ratings:  # rate every swarm generation against Maia (needs bench/engines/), for `make plots`
-	$(PY) bench/rate_generations.py
+ratings:  # play zero-line generations against the climb's opponents (needs bench/engines/), for `make plots`
+	$(PY) bench/rate_generations.py --line zero --gens 0,1,3,6,8,9,12,14,17,19,20,23,25,29 --pairs 100
 
 fetch-puzzles:
 	$(PY) bench/puzzles/fetch.py -n 5000

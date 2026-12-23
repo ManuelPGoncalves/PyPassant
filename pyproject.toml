@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pypassant"
 version = "0.1.0"
-description = "A chess engine made of if/else rules: no search, no weights. Grown by a swarm of AI agents."
+description = "A chess engine made of if statements, written by a swarm of AI agents from an empty rulebook. No search, no weights."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -19,8 +19,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ManuelPGoncalves/pypassant"
-Issues = "https://github.com/ManuelPGoncalves/pypassant/issues"
+Homepage = "https://github.com/ManuelPGoncalves/PyPassant"
+Issues = "https://github.com/ManuelPGoncalves/PyPassant/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
@@ -41,3 +41,12 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+# The rulebook is written by the swarm and judged by games, not by style: line length
+# and formatting are not enforced there. Every other check is.
+[tool.ruff.lint.per-file-ignores]
+"src/pypassant/modules/**" = ["E501"]
+"src/pypassant/knowledge/**" = ["E501"]
+
+[tool.ruff.format]
+exclude = ["src/pypassant/modules/**", "src/pypassant/knowledge/**"]

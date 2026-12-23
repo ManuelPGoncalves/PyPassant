@@ -60,12 +60,15 @@ def _blob(text: str) -> str:
 
 def _build_tree(*, zero: bool, rulebook_from: str | None) -> str:
     """main's tree, minus the rulebook (and, for zero, minus ZERO_EXCLUDED), plus the
-    rulebook of `rulebook_from` (or an empty one)."""
+    rulebook of `rulebook_from` (or an empty one).
+
+    main ships one line's rulebook, and may carry that line's ZERO_FLAG with it, so the
+    flag is never taken from main: a line gets it only if it is the zero line."""
     with tempfile.TemporaryDirectory() as tmp:
         index = Path(tmp) / "index"
         env = _index_env(index)
         git("read-tree", "main", env=env)
-        drop = list(RULEBOOK_DIRS) + (list(ZERO_EXCLUDED) if zero else [])
+        drop = [*RULEBOOK_DIRS, ZERO_FLAG, *(ZERO_EXCLUDED if zero else ())]
         git("rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", *drop, env=env)
         if rulebook_from is None:
             entries = [
@@ -89,9 +92,11 @@ def _build_tree(*, zero: bool, rulebook_from: str | None) -> str:
 
 
 def _seed_names() -> list[str]:
-    """Names of main's rule modules that are distinctive enough to grep for."""
+    """Names of the head-start line's rule modules that are distinctive enough to grep for.
+    (Before the head-start branch existed, main held the seed's rulebook.)"""
     names = []
-    for line in git("ls-tree", "-r", "--name-only", "main", "--", *RULEBOOK_DIRS).splitlines():
+    source = "head-start" if branch_exists("head-start") else "main"
+    for line in git("ls-tree", "-r", "--name-only", source, "--", *RULEBOOK_DIRS).splitlines():
         stem = Path(line).stem
         if stem != "__init__":
             names.append(Path(line).name if "_" not in stem.strip("_") else stem)
