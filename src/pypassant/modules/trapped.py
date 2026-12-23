@@ -22,16 +22,9 @@ from collections.abc import Iterator
 
 import chess
 
+from pypassant.modules import _common
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
-
-_NAMES = {
-    chess.PAWN: "pawn",
-    chess.KNIGHT: "knight",
-    chess.BISHOP: "bishop",
-    chess.ROOK: "rook",
-    chess.QUEEN: "queen",
-}
 
 #: Values for the flight test. A king is never a cheap attacker, so it counts as very dear.
 _VALUE = {
@@ -63,7 +56,7 @@ def propose(view: BoardView) -> Iterator[Proposal]:
         if after.exchange_value(move.to_square, by=them) > 0:
             continue  # the piece we moved can be won outright, so the trap is not the point
         gain = max(new.values())
-        if _hanging_gain(after, us) >= gain:
+        if _common.threat(after, them) >= gain:
             continue  # the opponent would win something of ours at least as big
         target = max(new, key=new.__getitem__)
         yield Proposal(move, gain // 2, _reason(after, target, gain))
@@ -107,18 +100,8 @@ def _cheapest_attacker(view: BoardView, us: chess.Color, square: chess.Square) -
     return min(_VALUE[view.piece_type_at(sq)] for sq in view.attackers(us, square))
 
 
-def _hanging_gain(view: BoardView, us: chess.Color) -> int:
-    """The most the enemy could win by capturing one of our pieces (king excluded)."""
-    best = 0
-    for square in view.occupied_by(us):
-        if view.piece_type_at(square) == chess.KING or not view.is_attacked_by(not us, square):
-            continue
-        best = max(best, view.exchange_value(square, by=not us))
-    return best
-
-
 def _reason(view: BoardView, target: chess.Square, gain: int) -> str:
-    name = _NAMES[view.piece_type_at(target)]
+    name = _common.NAMES[view.piece_type_at(target)]
     return (
         f"attacks the {name} on {chess.square_name(target)}, which has no safe square "
         f"to move to, so it cannot be saved by moving: about {gain} centipawns"

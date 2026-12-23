@@ -28,8 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import chess
-
+from pypassant.modules import _common
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
 
@@ -40,37 +39,6 @@ QUIET_MAX = 19
 
 #: Most a saving move can add to its priority for attacking an enemy piece.
 THREAT_MAX = 20
-
-
-def _balance(view: BoardView, us: chess.Color) -> int:
-    """Our material minus theirs, in centipawns."""
-    return view.material(us) - view.material(not us)
-
-
-def _most_lost(view: BoardView, us: chess.Color) -> int:
-    """The most the opponent wins by capturing one of our pieces, if they move in `view`."""
-    them = not us
-    worst = 0
-    for square in view.occupied_by(us):
-        if view.is_attacked_by(them, square):
-            worst = max(worst, view.exchange_value(square, by=them))
-    return worst
-
-
-def _quiet_priority(view: BoardView, us: chess.Color) -> int:
-    """Low priority for a quiet, safe move: more squares attacked by our pieces ranks higher."""
-    activity = sum(len(view.attacks(square)) for square in view.occupied_by(us))
-    return 1 + min(activity // 4, QUIET_MAX)
-
-
-def _threat(view: BoardView, us: chess.Color) -> int:
-    """The most material we could win from an enemy piece on our next move (0 if none)."""
-    best = 0
-    for square in view.occupied_by(not us):
-        if view.piece_type_at(square) == chess.KING or not view.is_attacked_by(us, square):
-            continue
-        best = max(best, view.exchange_value(square, by=us))
-    return best
 
 
 def _reason(gain: int, hanging_now: int, hanging_after: int, threat: int) -> str:
@@ -91,25 +59,27 @@ def _reason(gain: int, hanging_now: int, hanging_after: int, threat: int) -> str
 
 def propose(view: BoardView) -> Iterator[Proposal]:
     us = view.turn
-    balance = _balance(view, us)
-    hanging_now = _most_lost(view, us)
+    balance = _common.balance(view, us)
+    hanging_now = _common.most_lost(view, us)
     for move in view.legal_moves:
         after = view.after(move)
-        gain = _balance(after, us) - balance
-        hanging_after = _most_lost(after, us)
+        gain = _common.balance(after, us) - balance
+        hanging_after = _common.most_lost(after, us)
         # Material kept compared with standing still, where we lose `hanging_now`.
         kept = gain + hanging_now - hanging_after
         if kept > 0:
-            threat = _threat(after, us)
+            threat = _common.threat(after, us)
             bonus = min(threat // 50, THREAT_MAX)
             yield Proposal(move, kept + bonus, _reason(gain, hanging_now, hanging_after, threat))
         elif hanging_after == 0:
             # Nothing is won or lost by this move: it is quiet, and nothing of ours
             # hangs before or after it, so it keeps all the material. A quiet move
             # that attacks an enemy piece we could win gets the same counter-threat bonus.
-            threat = _threat(after, us)
+            threat = _common.threat(after, us)
             bonus = min(threat // 50, THREAT_MAX)
             text = "keeps every piece safe: nothing of ours can be won after this move"
             if threat > 0:
                 text += f", and threatens {threat / 100:.1f} pawns of theirs"
-            yield Proposal(move, _quiet_priority(after, us) + bonus, text)
+            # More squares attacked by our pieces ranks a quiet move higher.
+            quiet = 1 + min(_common.activity(after, us) // 4, QUIET_MAX)
+            yield Proposal(move, quiet + bonus, text)

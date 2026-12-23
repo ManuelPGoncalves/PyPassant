@@ -18,16 +18,9 @@ from collections.abc import Iterator
 
 import chess
 
+from pypassant.modules import _common
 from pypassant.runtime.protocol import Proposal
 from pypassant.runtime.view import BoardView
-
-_NAMES = {
-    chess.PAWN: "pawn",
-    chess.KNIGHT: "knight",
-    chess.BISHOP: "bishop",
-    chess.ROOK: "rook",
-    chess.QUEEN: "queen",
-}
 
 
 def propose(view: BoardView) -> Iterator[Proposal]:
@@ -50,20 +43,10 @@ def propose(view: BoardView) -> Iterator[Proposal]:
             gain = values[0] if values else 0
         else:
             gain = values[1] if len(values) >= 2 else 0
-        if gain <= 0 or _hanging_gain(after, us) >= gain:
+        if gain <= 0 or _common.threat(after, them) >= gain:
             continue  # the enemy would win something of ours at least as big
         # One below the material itself: a sure capture of the same size wins the tie.
         yield Proposal(move, gain - 1, _reason(view, move, threats, gain, checks))
-
-
-def _hanging_gain(view: BoardView, us: chess.Color) -> int:
-    """The most the enemy could win by capturing one of our pieces (king excluded)."""
-    best = 0
-    for square in view.occupied_by(us):
-        if view.piece_type_at(square) == chess.KING or not view.is_attacked_by(not us, square):
-            continue
-        best = max(best, view.exchange_value(square, by=not us))
-    return best
 
 
 def _threats(view: BoardView, us: chess.Color) -> dict[chess.Square, int]:
@@ -87,7 +70,7 @@ def _reason(
 ) -> str:
     best = sorted(threats, key=threats.__getitem__, reverse=True)[:2]
     targets = " and ".join(
-        f"the {_NAMES[view.piece_type_at(square)]} on {chess.square_name(square)}"
+        f"the {_common.NAMES[view.piece_type_at(square)]} on {chess.square_name(square)}"
         for square in best
     )
     square = chess.square_name(move.to_square)
