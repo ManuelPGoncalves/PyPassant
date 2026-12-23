@@ -4,7 +4,8 @@ A proposal's score is its priority minus its risk. The risk of a move is the mos
 material the opponent can then win from one of our *other* pieces, found with the
 runtime's static exchange evaluation on the position right after the move
 (``view.after``). The square the move lands on is left out: the rule that proposed
-the move has already priced the trade there.
+the move has already priced the trade there. A winning capture that carries risk is
+scored on a smaller base (see ``weight``), so it competes with saving that piece.
 
 With no risk anywhere this is the runtime's default (the highest priority wins), so
 the arbiter only changes a choice when the top proposal drops material elsewhere.
@@ -41,6 +42,31 @@ def risk(view: BoardView, move: chess.Move) -> int:
 
 CHECK_TIE_BREAK = True
 
+#: tactics_win scores a winning capture as TACTICS_CAPTURE_BASE + the material it wins.
+#: That flat base is far bigger than any piece, so a small grab beats saving a bigger piece.
+TACTICS_CAPTURE_BASE = 1000
+#: The base the arbiter scores such a capture with instead. Same material, smaller base,
+#: so captures compete with saves on the material scale. Equal to the old base = off.
+CAPTURE_BASE = 100
+
+
+def weight(view: BoardView, p: Proposal, at_risk: int) -> int:
+    """The proposal's priority on the material scale, for a capture that costs us.
+
+    A winning capture from tactics_win that leaves one of our other pieces en prise
+    (`at_risk` > 0) loses the flat base, so it is weighed against saving that piece.
+    A clean capture keeps its base. Only a capture whose priority is exactly its base
+    plus its see() gain is changed; any other proposal keeps its own priority.
+    """
+    if (
+        at_risk
+        and p.module == "tactics_win"
+        and p.priority == TACTICS_CAPTURE_BASE + view.see(p.move)
+    ):
+        return p.priority - TACTICS_CAPTURE_BASE + CAPTURE_BASE
+    return p.priority
+
+
 #: Material lead (centipawns) at which a repeated position costs us: a pawn is enough.
 REPEAT_LEAD = 100
 #: Material deficit at which a repeated position is welcome: a clear piece down, since a
@@ -76,7 +102,7 @@ def rank(view: BoardView, proposals: list[Proposal]) -> list[Ranked]:
             if at_risk
             else "no risk to our other pieces"
         ]
-        score = p.priority - at_risk
+        score = weight(view, p, at_risk) - at_risk
         if swing and view.after(p.move).is_repetition(2):
             score += swing
             notes.append(
