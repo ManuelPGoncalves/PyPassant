@@ -4,6 +4,7 @@
 </picture>
 
 <p align="center">
+  <a href="https://github.com/ManuelPGoncalves/PyPassant/releases/latest"><img alt="Latest release: generation 29, about 1200 Elo" src="https://img.shields.io/badge/latest-generation%2029%20%C2%B7%20about%201200%20Elo-f47230"></a>
   <a href="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-257de0">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-257de0">
@@ -204,6 +205,22 @@ Found a bug in the board, the CLI or the benchmarks?
 [Open an issue](../../issues/new?template=bug_report.yml). See
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Is 1200 the ceiling?
+
+In theory, no. In practice, the swarm is finding it harder. The first hour took PyPassant
+from a random mover to about 1060; the next five added about 140 more, the last one only
+11. In the fifth hour, almost half the sessions ended with nothing to submit: the agents
+called their lanes "saturated" for one-move rules. The judge agrees, more politely, by
+rejecting five changes in six.
+
+What we'll try next: a swarm of Opus agents, and a judge patient enough to confirm
+smaller gains. What we won't try: a second move of lookahead. It would almost certainly
+help, and it would turn PyPassant into a search engine, the one thing this experiment
+rules out.
+
+Every generation that ships gets a [release](../../releases), and the badge at the top
+always points to the latest.
+
 ## ⭐ Star it
 
 The judge merges a change only if it wins games. We're easier to please: if a chess engine
@@ -259,8 +276,9 @@ records (every merge, every rejection, and when each run started and stopped) ar
 - **Play in the browser, no install:** the engine is pure Python, so it can run in a web
   page.
 - **A Lichess bot** you can challenge, for a rating against real players.
-- **More swarm time**, until the curve flattens, and a fair comparison of models: Haiku and
-  Sonnet agents on the same budget.
+- **A swarm of Opus agents**, with a judge that can confirm smaller gains: does a stronger
+  model get past the one-move plateau? Then a fair comparison of Haiku, Sonnet and Opus on
+  the same budget.
 
 ## Prior art
 
