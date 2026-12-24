@@ -192,12 +192,14 @@ lanes, the prompts or the model, and see how far your agents get.
 
 ## Fork it
 
-PyPassant is an experiment, so only the swarm writes its rulebook: hand-written rules are
-not merged here. Everything else is yours to take.
+Everything here is yours to take.
 
-- **Write rules by hand** in your fork. [docs/writing-rules.md](docs/writing-rules.md)
-  walks through a complete one in about ten minutes, and `make sprt` tells you whether it
-  wins games.
+- **Write rules by hand.** [docs/writing-rules.md](docs/writing-rules.md) walks through a
+  complete one in about ten minutes, and `make sprt` tells you whether it wins games.
+  Found one that does? [Let us know](../../issues/new?template=rule_idea.yml) and open a
+  pull request. A rule that passes the
+  [rule checklist](CONTRIBUTING.md#the-rule-checklist) is merged and credited to you,
+  marked as written by a person so the swarm's work stays easy to tell apart.
 - **Build a different engine.** Swap the rulebook for yours and keep the board, the
   referee and the swarm.
 

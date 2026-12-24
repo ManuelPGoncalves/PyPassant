@@ -4,8 +4,9 @@ A rule is one Python file in [`src/pypassant/modules/`](../src/pypassant/modules
 looks at the position and suggests moves. The engine picks up every file in that folder
 on its own: there is nothing to register.
 
-This guide is for your own fork. The rulebook in this repository is written only by the
-swarm, so hand-written rules are not merged here (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+The swarm writes this repository's rulebook, but a hand-written rule that wins games is
+welcome: [CONTRIBUTING.md](../CONTRIBUTING.md#the-rule-checklist) has the checklist it
+must pass. Or keep your rules in your own fork.
 
 ## A complete rule
 
@@ -99,13 +100,14 @@ in [`src/pypassant/knowledge/`](../src/pypassant/knowledge/).
 
 Data tables are fine, if they are plain Python in the repo. Learned weights are not.
 A rule also has 0.25 seconds per move; if it takes longer, its proposals are dropped for
-that move.
+that move. The tests ask for half that, so a slower machine never drops it.
 
 ## Check it
 
 ```bash
-make test    # legal moves on random positions, the rules lint, tactics, everything
-make sprt    # does your working tree beat main? A few minutes on 8 cores.
+make test     # legal moves, the rules lint, determinism, speed, tactics, everything
+make sprt     # does your working tree beat main? A few minutes on 8 cores.
+make regress  # what CI checks: a smoke test, then a match and the puzzles against main
 ```
 
 `make sprt` plays game pairs against `main` (the same opening twice, colors swapped)
