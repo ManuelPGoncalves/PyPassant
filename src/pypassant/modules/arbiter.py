@@ -36,13 +36,17 @@ from __future__ import annotations
 import chess
 
 from pypassant.knowledge import placement as _placement
-from pypassant.modules import _fork_risk, _mobility, _mop_up, _threat
+from pypassant.modules import _fork_risk, _line_fork, _mobility, _mop_up, _threat
 from pypassant.runtime.protocol import Proposal, Ranked
 from pypassant.runtime.view import BoardView
 
 #: In a won ending against a bare king, score moves by how little room they leave it.
 #: False = the arbiter as before.
 MOP_UP = True
+
+#: Count queen, rook and bishop double attacks the opponent can play next move (see
+#: ``_line_fork``) in the risk, next to knight and pawn forks. False = the arbiter as before.
+LINE_FORK = True
 
 
 def risk(view: BoardView, move: chess.Move) -> int:
@@ -57,8 +61,9 @@ def risk(view: BoardView, move: chess.Move) -> int:
             continue
         if after.is_attacked_by(them, square):
             worst = max(worst, after.exchange_value(square, by=them))
-    # A knight jump or pawn push that forks two of our pieces wins one of them next move.
-    return max(worst, _fork_risk.fork_risk(after, view.turn))
+    # A knight jump, pawn push or line-piece move that forks two of our pieces wins one of them.
+    line = _line_fork.line_fork_risk(after, view.turn, move.to_square) if LINE_FORK else 0
+    return max(worst, _fork_risk.fork_risk(after, view.turn), line)
 
 
 CHECK_TIE_BREAK = True
