@@ -26,9 +26,10 @@ make test         # about 20 seconds
 make lint
 ```
 
-You need Python 3.11 or newer. A fix needs a test for what it changes, and `make test`
-and `make lint` must pass. `src/pypassant/runtime/` enforces the rules of the experiment,
-so changes there need extra care.
+You need Python 3.11 or newer. A code fix should come with a test when it can, and
+`make test` and `make lint` must pass. A docs fix needs none of that.
+`src/pypassant/runtime/` enforces the rules of the experiment, so changes there need extra
+care.
 
 ## The rule checklist
 

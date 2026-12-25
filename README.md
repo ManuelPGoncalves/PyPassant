@@ -4,7 +4,7 @@
 </picture>
 
 <p align="center">
-  <a href="https://github.com/ManuelPGoncalves/PyPassant/releases/latest"><img alt="Latest release: generation 29, about 1200 Elo" src="https://img.shields.io/badge/latest-generation%2029%20%C2%B7%20about%201200%20Elo-f47230"></a>
+  <a href="https://github.com/ManuelPGoncalves/PyPassant/releases/latest"><img alt="Latest release: generation 31, about 1200 Elo" src="https://img.shields.io/badge/latest-generation%2031%20%C2%B7%20about%201200%20Elo-f47230"></a>
   <a href="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-257de0">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-257de0">
@@ -13,17 +13,17 @@
 <h3 align="center"><i>What happens when you ask a swarm of AI agents to build a chess engine<br>using nothing but Python and if statements?</i></h3>
 
 We tried it. The agents started from an **empty rulebook**: an engine that plays random
-moves. Six hours, 243 agent sessions and 29 merged changes later, it plays at about
-**1200** on a human scale. It wins all 500 games against a random mover,
-narrowly beats Maia 1100, a neural network trained to play like 1100-rated people, and
-plays Stockfish at its weakest setting to an even score. Nobody wrote a single rule by hand.
+moves. Seven and a half hours, 265 agent sessions and 31 merged changes later, it plays
+at about **1200** on a human scale. It never loses to a random mover, beats Maia 1100, a
+neural network trained to play like 1100-rated people, and plays Stockfish at its weakest
+setting to an even score. Nobody wrote a single rule by hand.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/game-dark.gif">
-  <img alt="A game on the PyPassant board. PyPassant, with the white pieces, plays Stockfish at strength 1320 and mates it in 27 moves. After each move the side panel names the rule that chose it, for example pawn_tempo: push the pawn to g4, attacking the bishop on f5, and lists the other ideas it weighed with their scores." src="docs/img/game-light.gif">
+  <img alt="A game on the PyPassant board. PyPassant, with the white pieces, plays Stockfish at strength 1320 and mates it in 17 moves. After each move the side panel names the rule that chose it, for example double_attack: checks the king from b5 and attacks the pawn on c5, and lists the other ideas it weighed with their scores." src="docs/img/game-light.gif">
 </picture>
 
-<p align="center"><i>PyPassant (white) mates Stockfish 1320 in 27 moves. After every move the board
+<p align="center"><i>PyPassant (white) mates Stockfish 1320 in 17 moves. After every move the board
 shows the rule that chose it and every other idea it weighed.<br>Stockfish's moves were typed in
 by hand, so the board calls that side "You".</i></p>
 
@@ -68,7 +68,7 @@ The rules of the game, enforced by the runtime and a lint test:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/climb-dark.svg">
-  <img alt="Score against three opponents over six hours of swarm time, 200 games per point. Against a random mover it goes from 52% to 98% in the first four minutes and stays near 100%. Against Maia 1100 it climbs from 5% to 37% in the first hour and reaches 52% after six; against Stockfish 1320, from 1% to 32% and then 48%. Ten Haiku agents ran the first three hours, five or six Sonnet agents the last three." src="docs/img/climb-light.svg" width="720">
+  <img alt="Score against three opponents over seven and a half hours of swarm time, 500 games per point. Against a random mover it goes from 49% to 99% in the first four minutes and stays near 100%. Against Maia 1100 it climbs from 4% to 36% in the first hour, 54% after six and 56% at the end. Against Stockfish 1320 it climbs from 1% to 31% in the first hour and 51% after six, and ends at 49%. Ten Haiku agents ran the first three hours, five or six Sonnet agents the next three, and four Opus agents the last hour and a half. The last merge came at 6.8 hours." src="docs/img/climb-light.svg" width="720">
 </picture>
 
 The opponents, from weakest:
@@ -84,38 +84,40 @@ The opponents, from weakest:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/scorecard-dark.svg">
-  <img alt="Generation 29's score against each opponent over 500 games: random mover 100%, greedy capturer 99.7%, Maia 1100 54% (a win beyond the margin of error), Stockfish 1320 51%, Maia 1300 47%, Maia 1500 43%, Stockfish 1500 26%, Maia 1700 35%, Maia 1900 31%, Stockfish 1700 15%, Stockfish 2000 11%." src="docs/img/scorecard-light.svg" width="720">
+  <img alt="Generation 31's score against each opponent over 500 games: random mover 99.6%, greedy capturer 99.8%, Maia 1100 56% (a win beyond the margin of error), Stockfish 1320 49%, Maia 1300 48%, Maia 1500 42%, Stockfish 1500 28%, Maia 1700 35%, Maia 1900 32%, Stockfish 1700 16%, Stockfish 2000 9%." src="docs/img/scorecard-light.svg" width="720">
 </picture>
 
-Generation 29, the engine you install, won all 500 games against the random mover, and
-498 of 500 against a greedy bot that mates in one when it can and otherwise grabs the
-biggest piece in reach. It beats Maia 1100 beyond the margin of error (54%) and is even
-with Maia 1300 (47%) and Stockfish 1320 (51%). Stronger bots still win, but not every
-game: it scores 31% against Maia 1900 and 11% against Stockfish 2000. On Stockfish's own
-scale it rates about 1320.
+Generation 31, the engine you install, won 496 of 500 games against the random mover and
+drew the other four, and won 499 of 500 against a greedy bot that mates in one when it can
+and otherwise grabs the biggest piece in reach. It beats Maia 1100 beyond the margin of
+error (56%) and is even with Maia 1300 (48%) and Stockfish 1320 (49%). Stronger bots still
+win, but not every game: it scores 32% against Maia 1900 and 9% against Stockfish 2000. On
+Stockfish's own scale it rates about 1320.
 
 On 5,000 Lichess puzzles it finds the right first move 55% of the time (a random mover:
-6%), and 45% of the time in the mate-in-two puzzles. These are estimates from fast games against bots,
-not people; a Lichess bot account, for a rating against real players, is next.
+6%), and 46% of the time in the mate-in-two puzzles. These are estimates from fast games
+against bots, not people; a Lichess bot account, for a rating against real players, is next.
 
 ## By the numbers
 
 | | |
 | --- | --- |
-| Swarm time | 6 hours, in six one-hour runs |
-| Agents | 13: ten Claude Haiku 5.5 agents for three hours, then five or six Claude Sonnet 5.5 agents |
-| Agent sessions | 243 (175 Haiku, 68 Sonnet) |
-| Changes submitted and judged | 165 |
-| Changes merged | 29, about one in six |
-| Games the judge played to decide them | 75,722 |
-| The rulebook today | 13 rules, 194 if statements, 1,365 lines of Python |
-| Cost | about $45 at API prices ($11 Haiku, $34 Sonnet) |
+| Swarm time | 7½ hours: six one-hour runs, then an hour and a half of Opus agents |
+| Agents | 13: ten Claude Haiku 5.5 agents for three hours, five or six Claude Sonnet 5.5 agents for three, then four Claude Opus 5.5 agents |
+| Agent sessions | 265 (175 Haiku, 68 Sonnet, 22 Opus) |
+| Changes submitted and judged | 184 |
+| Changes merged | 31, about one in six |
+| Games the judge played to decide them | 101,936 |
+| The rulebook today | 14 rules, 224 if statements, 1,544 lines of Python |
+| Cost | about $64 at API prices ($11 Haiku, $34 Sonnet, $20 Opus) |
 
 Most of the climb came in the first hour, when the obvious ideas were still there to find:
 take free material, mate in one, develop the pieces, save a piece that's attacked, stop a
 threatened mate. After that, merges slowed to between one and four an hour. The Sonnet
 agents mostly refined the arbiter: finishing won endings, steering clear of forks, favoring
 moves that create threats. The steward deleted a rule that another had made redundant.
+The Opus agents added a rule that makes passed pawns in endings, and taught the arbiter to
+see forks by queens, rooks and bishops.
 
 ## How it picks a move
 
@@ -128,13 +130,16 @@ moves that create threats. The steward deleted a rule that another had made redu
    more room to move, or a new threat. The agents wrote the arbiter too.
 3. **The highest score is played.**
 
-In the game above, before 6.g4, the top ideas were:
+In the game above, before 9.Bb5+, the top ideas were:
 
 | Move | Suggested by | Rule's points | Risk | Better square | Room to move | New threat | Score |
 | ---- | ------------ | ------------- | ---- | ------------- | ------------ | ---------- | ----- |
-| **g4** | `pawn_tempo`: "push the pawn to g4, attacking the bishop on f5" | 22 | 0 | −2 | +4 | +12 | **36** |
-| g4 | `defense_hanging`: "keeps every piece safe" | 21 | 0 | −2 | +4 | +12 | 35 |
-| e3 | `defense_hanging`: "keeps every piece safe" | 18 | 0 | +5 | | | 23 |
+| **Bb5+** | `double_attack`: "checks the king from b5 and attacks the pawn on c5" | 99 | 0 | −1 | | +6 | **104** |
+| O-O | `development`: "castle the king to safety and connect the rooks" | 50 | 0 | +7 | −2 | +6 | 61 |
+| Bf4 | `development`: "bring a bishop out onto an open diagonal" | 30 | 0 | +5 | +4 | | 39 |
+
+Stockfish answered 9...Kd8 and then took the bishop with its queen, which lost the queen
+to 11.Nxb5.
 
 `pypassant explain "<FEN>"` prints the full list for any position.
 
@@ -144,9 +149,9 @@ We ran the experiment twice. Before the swarm existed, Claude wrote a small star
 rulebook in one go: 52 if statements, about 1020 on the same scale. A first swarm grew it
 to about 1170 in 13 merges.
 
-Then we started over from nothing: the run this page is about. After six hours the
-from-zero engine beats the head-start engine head to head, 57% over 500 games, so the
-head start wasn't needed. Both runs are branches of this repo:
+Then we started over from nothing: the run this page is about. After seven and a half
+hours the from-zero engine beats the head-start engine head to head, 59% over 500 games,
+so the head start wasn't needed. Both runs are branches of this repo:
 [`zero`](../../tree/zero) (from nothing) and [`head-start`](../../tree/head-start). The
 engine you install is the `zero` line's.
 
@@ -185,9 +190,10 @@ python -m swarm status --line zero                            # every agent, the
 python -m swarm stop --line zero
 ```
 
-An hour of ten Haiku agents cost about $4 here, and an hour of five Sonnet agents about
-$12. Without `--line zero`, the swarm grows the engine you installed instead. Change the
-lanes, the prompts or the model, and see how far your agents get.
+An hour of ten Haiku agents cost about $4 here, an hour of five Sonnet agents about $12,
+and an hour of four Opus agents about $14. Without `--line zero`, the swarm grows the
+engine you installed instead. Change the lanes, the prompts or the model, and see how far
+your agents get.
 [`swarm/README.md`](swarm/README.md) covers the options, the agents' sandbox and its limits.
 
 ## Fork it
@@ -209,16 +215,21 @@ Found a bug in the board, the CLI or the benchmarks?
 
 ## Is 1200 the ceiling?
 
-In theory, no. In practice, the swarm is finding it harder. The first hour took PyPassant
-from a random mover to about 1060; the next five added about 140 more, the last one only
-11. In the fifth hour, almost half the sessions ended with nothing to submit: the agents
-called their lanes "saturated" for one-move rules. The judge agrees, more politely, by
-rejecting five changes in six.
+In theory, no. In practice, the swarm is finding it harder. Against Maia 1100, the first
+hour took PyPassant from 4% to 36%; the next five hours added only 18 points more. In the
+fifth hour, almost half the sessions ended with nothing to submit: the agents called their
+lanes "saturated" for one-move rules. The judge agrees, more politely, by rejecting five
+changes in six.
 
-What we'll try next: a swarm of Opus agents, and a judge patient enough to confirm
-smaller gains. What we won't try: a second move of lookahead. It would almost certainly
-help, and it would turn PyPassant into a search engine, the one thing this experiment
-rules out.
+So we tried a stronger model. Four Claude Opus 5.5 agents worked for an hour and a half
+and wrote 16 changes. Two merged, together worth about 8 Elo head to head (from 54% to 56%
+against Maia 1100). Most of the rest made a difference smaller than the judge can measure,
+and the last three didn't change a single move in 188 games each. A more patient judge
+didn't help either: re-testing five near misses against a tighter bound turned up no
+hidden gains.
+
+What we won't try: a second move of lookahead. It would almost certainly help, and it
+would turn PyPassant into a search engine, the one thing this experiment rules out.
 
 Every generation that ships gets a [release](../../releases), and the badge at the top
 always points to the latest.
@@ -227,7 +238,7 @@ always points to the latest.
 
 The judge merges a change only if it wins games. We're easier to please: if a chess engine
 made of if statements made you smile, a star will do. It also tells us whether to give the
-swarm another six hours.
+swarm more hours.
 
 ## Benchmarks in detail
 
@@ -278,9 +289,8 @@ records (every merge, every rejection, and when each run started and stopped) ar
 - **Play in the browser, no install:** the engine is pure Python, so it can run in a web
   page.
 - **A Lichess bot** you can challenge, for a rating against real players.
-- **A swarm of Opus agents**, with a judge that can confirm smaller gains: does a stronger
-  model get past the one-move plateau? Then a fair comparison of Haiku, Sonnet and Opus on
-  the same budget.
+- **A fair model comparison:** Haiku, Sonnet and Opus with the same budget, each from an
+  empty rulebook.
 
 ## Prior art
 
@@ -301,8 +311,8 @@ issue.
 ## Credits
 
 Every rule in [`src/pypassant/modules/`](src/pypassant/modules/) was written by Claude
-Haiku 5.5 and Claude Sonnet 5.5 agents; each merge commit on the `zero` branch names its
-agent. Puzzles: samples of the [Lichess puzzle database](https://database.lichess.org/#puzzles)
+Haiku 5.5, Claude Sonnet 5.5 and Claude Opus 5.5 agents; each merge commit on the `zero`
+branch names its agent. Puzzles: samples of the [Lichess puzzle database](https://database.lichess.org/#puzzles)
 (CC0). Board logic and piece drawings: [python-chess](https://github.com/niklasf/python-chess).
 Rating opponents: [Maia](https://github.com/CSSLab/maia-chess) and
 [Stockfish](https://stockfishchess.org/).

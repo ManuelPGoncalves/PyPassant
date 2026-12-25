@@ -5,6 +5,7 @@
     python bench/rate_generations.py --gens 0,17,29 --pairs 100
     python bench/rate_generations.py --line head-start  # the line grown from the seed
     python bench/rate_generations.py --anchors maia-1100,maia-1300
+    python bench/rate_generations.py --gens 30 --pairs 150 --seed 2027  # other openings
 
 A generation is one merged change, and the swarm's history lists its commit. Each
 one is exported with `git archive` and played by calibrate.py against the same
@@ -75,7 +76,9 @@ def head_start_rungs(tmp: Path) -> list[str]:
     return args
 
 
-def rate(checkout: Path, anchors: tuple, extra: list[str], pairs: int, out: Path) -> dict:
+def rate(
+    checkout: Path, anchors: tuple, extra: list[str], pairs: int, seed: int, out: Path
+) -> dict:
     subprocess.run(
         [
             sys.executable,
@@ -85,6 +88,8 @@ def rate(checkout: Path, anchors: tuple, extra: list[str], pairs: int, out: Path
             ",".join(anchors),
             "--pairs",
             str(pairs),
+            "--seed",
+            str(seed),
             "--out",
             str(out),
             *extra,
@@ -101,6 +106,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--history", type=Path, help="the swarm's history.csv (default: the line's)")
     p.add_argument("--pairs", type=int, default=250, help="game pairs per anchor")
     p.add_argument("--gens", help="comma-separated generations (default: all)")
+    p.add_argument(
+        "--seed", type=int, default=2026, help="which openings: another seed, other games"
+    )
     p.add_argument("--out", type=Path, help="default: the line's ratings file")
     p.add_argument(
         "--anchors", help="comma-separated opponents, in place of the line's (calibrate.py's names)"
@@ -128,7 +136,7 @@ def main(argv: list[str] | None = None) -> None:
             checkout = Path(tmp) / f"gen{gen}"
             export(row["commit"], checkout)
             out = Path(tmp) / f"gen{gen}.json"
-            result = rate(checkout, anchors, extra, args.pairs, out)
+            result = rate(checkout, anchors, extra, args.pairs, args.seed, out)
             estimate = result["estimates"].get(SCALE, {})
             scores = {m["anchor"]: m["stats"]["score"] for m in result["matches"]}
             generations.append(

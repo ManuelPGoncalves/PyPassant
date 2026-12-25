@@ -90,9 +90,12 @@ RUN_START = re.compile(r"^(\d\d:\d\d:\d\d) swarm swarm running: (\d+) agents \((
 RUN_STOP = re.compile(r"^(\d\d:\d\d:\d\d) swarm stopped")
 
 
-def parse_runs(log: str, first_day: datetime) -> list[dict]:
+def parse_runs(log: str, first_day: datetime, anchors: list[datetime] = ()) -> list[dict]:
     """Each run's start and end, from the swarm's run.log. Its lines carry only a time of
-    day, so the date moves on whenever the clock goes backwards (no run is a day long)."""
+    day, so the date moves on whenever the clock goes backwards (no run is a day long).
+    That misses days with no runs at all, so `anchors`, moments known to fall inside some
+    run (the agents' session start times), move a run and the ones after it to the
+    first later date that has one."""
     runs, day, last = [], first_day.date(), None
     for line in log.splitlines():
         m = RUN_START.match(line) or RUN_STOP.match(line)
@@ -108,7 +111,17 @@ def parse_runs(log: str, first_day: datetime) -> list[dict]:
             runs.append({"start": when, "agents": int(m.group(2)), "model": m.group(3)})
         elif m and runs and "stop" not in runs[-1]:
             runs[-1]["stop"] = when
-    return [r for r in runs if "stop" in r]
+    runs = [r for r in runs if "stop" in r]
+    shift = timedelta(0)
+    for r in runs:
+        r["start"], r["stop"] = r["start"] + shift, r["stop"] + shift
+        for days in range(15):
+            d = timedelta(days=days)
+            if any(r["start"] + d <= a <= r["stop"] + d for a in anchors):
+                r["start"], r["stop"], shift = r["start"] + d, r["stop"] + d, shift + d
+                break
+    # A judge-only run (0 agents) re-judges old work: it is not swarm time.
+    return [r for r in runs if r["agents"] > 0]
 
 
 def save_runs(runs: list[dict], path: Path) -> None:
@@ -260,7 +273,17 @@ CLIMB_OPPONENTS = [
     ("maia-1100", "Maia 1100", "orange"),
     ("stockfish-1320", "Stockfish 1320", "aqua"),
 ]
-MODEL_NAMES = {"claude-haiku-5-5": "Haiku 5.5", "claude-sonnet-5-5": "Sonnet 5.5"}
+MODEL_NAMES = {
+    "claude-haiku-5-5": "Haiku 5.5",
+    "claude-sonnet-5-5": "Sonnet 5.5",
+    "claude-opus-5-5": "Opus 5.5",
+}
+
+
+def hours_text(h: float) -> str:
+    """7.55 -> "7½", 6.0 -> "6": whole or half hours, as people say them."""
+    halves = round(h * 2)
+    return f"{halves // 2}½" if halves % 2 else str(halves // 2)
 
 
 def _spread(ends: list[float], gap: float) -> list[float]:
@@ -286,14 +309,20 @@ def chart_climb(data: dict, t: dict, out: Path) -> None:
 
     fig = new_figure(t, 470)
     maia, stockfish = last["scores"].get("maia-1100"), last["scores"].get("stockfish-1320")
-    if all(s is not None and 0.45 <= s <= 0.55 for s in (maia, stockfish)):
-        reached = "even with Maia 1100 and Stockfish 1320"  # within the noise of a 50% score
+
+    def even(s: float | None) -> bool:
+        return s is not None and 0.45 <= s <= 0.55  # within the noise of a 50% score
+
+    if even(maia) and even(stockfish):
+        reached = "even with Maia 1100 and Stockfish 1320"
+    elif maia is not None and maia > 0.55 and even(stockfish):
+        reached = "beating Maia 1100"
     else:
         reached = f"{maia:.0%} against Maia 1100"
     heading(
         fig,
         t,
-        f"From a random mover to {reached} in {round(total)} hours",
+        f"From a random mover to {reached} in {hours_text(total)} hours",
         f"Score (wins plus half the draws) of the rulebook as the swarm grew it, "
         f"{ratings['games_per_anchor']} games per opponent and point.",
     )
@@ -469,6 +498,8 @@ def chart_scorecard(calibrations: dict, t: dict, out: Path) -> None:
 
 def chart_lanes(ledger: list[dict], t: dict, out: Path) -> None:
     """Per lane: how many submissions were merged and how many were rejected."""
+    # A change judged again (`swarm run --requeue`) is still one change: count it once.
+    ledger = [e for e in ledger if "(judged again: #" not in e.get("summary", "")]
     merged = Counter(e["lane"] for e in ledger if e.get("accepted"))
     rejected = Counter(e["lane"] for e in ledger if not e.get("accepted"))
     lanes = [lane for lane in LANES if merged[lane] + rejected[lane]]
@@ -532,7 +563,13 @@ def load_data(state: Path) -> dict:
         log = state / "run.log"
         if log.exists() and (state / "history.csv").exists():
             first = datetime.fromisoformat(load_history(state / "history.csv")[0]["time"])
-            save_runs(parse_runs(log.read_text(), first), SNAPSHOT / "runs.csv")
+            anchors = [
+                datetime.fromtimestamp(json.loads(line)["started"])
+                for path in (state / "agents").glob("*/sessions.jsonl")
+                for line in path.read_text().splitlines()
+                if line.strip()
+            ]
+            save_runs(parse_runs(log.read_text(), first, anchors), SNAPSHOT / "runs.csv")
     ratings = RESULTS / "ratings-zero.json"
     # The newest full calibration of the zero line, bench/results/calibration-zero-genN.json.
     by_gen = {
@@ -561,7 +598,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--state", type=Path, default=LIVE_STATE, help="the swarm's state folder")
     p.add_argument("--out", type=Path, default=REPO / "docs" / "img")
     args = p.parse_args(argv)
-    plt.rcParams.update({"svg.fonttype": "path", "font.family": "sans-serif"})
+    plt.rcParams.update(
+        {"svg.fonttype": "path", "font.family": "sans-serif", "svg.hashsalt": "pypassant"}
+    )
     data = load_data(args.state)
     for name in OLD_CHARTS:
         for mode in THEMES:

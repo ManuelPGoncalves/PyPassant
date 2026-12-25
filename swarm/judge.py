@@ -24,7 +24,7 @@ from pathlib import Path
 
 import chess.pgn
 
-from swarm.config import ALLOWED_PATHS, HIDDEN_PUZZLES, PYTHON, REPO
+from swarm.config import ALLOWED_PATHS, HIDDEN_PUZZLES, MODEL_NAMES, PYTHON, REPO
 from swarm.gitops import git, rev
 
 sys.path.insert(0, str(REPO / "bench"))
@@ -184,9 +184,15 @@ class Judge(threading.Thread):
         git("checkout", "-f", "--detach", tip, cwd=J)
         git("clean", "-fdx", "-q", cwd=J)
         git("checkout", "-f", "--detach", tip, cwd=B)
+        # Credit the model that wrote the change, as the agent's own commit names it (a
+        # judge-only run re-judges work by other models than its own setting).
+        coauthor = git(
+            "log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)", sub.commit
+        ).splitlines()
+        model = MODEL_NAMES.get(self.settings.model, self.settings.model)
         message = (
             f"swarm: {sub.summary} ({sub.agent})\n\n"
-            "Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
+            f"Co-Authored-By: {coauthor[0] if coauthor else f'{model} <noreply@anthropic.com>'}"
         )
         env = {**os.environ, **JUDGE_ENV}
         merged = subprocess.run(

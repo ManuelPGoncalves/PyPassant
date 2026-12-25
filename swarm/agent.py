@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 from swarm import prompts
-from swarm.config import ALLOWED_PATHS, REPO, default_home, line_profile
+from swarm.config import ALLOWED_PATHS, MODEL_NAMES, REPO, default_home, line_profile
 from swarm.gitops import git, rev
 from swarm.judge import Submission
 from swarm.tools.audit import audit_transcript
@@ -91,12 +91,6 @@ def tools_for(settings) -> tuple[list[str], list[str]]:
     ]
     return ZERO_ALLOWED_TOOLS, DISALLOWED_TOOLS + ZERO_DISALLOWED_TOOLS + denied
 
-
-MODEL_NAMES = {
-    "claude-haiku-5-5": "Claude Haiku 5.5",
-    "claude-sonnet-5-5": "Claude Sonnet 5.5",
-    "claude-opus-5-5": "Claude Opus 5.5",
-}
 
 # Environment variables of *this* Claude Code session that must not leak into the agents'.
 SESSION_VARS = re.compile(
