@@ -14,7 +14,12 @@ reason is shown to people playing the engine, so make it plain English.
 one of the proposals), the runtime plays the proposal with the highest priority. Ties go \
 to the rule whose file name sorts first. Priorities from different rules compete \
 directly, so pick them with the other rules in mind.
-- `src/pypassant/knowledge/` may hold plain data tables (Python or JSON).
+- `modules/arbiter.py` belongs to the arbiter lane: agents in other lanes leave it \
+alone. When several lanes edited it at once, many of their changes failed to merge. In \
+another lane, write your idea as a rule module that proposes moves with the right \
+priority.
+- `src/pypassant/knowledge/` may hold plain data tables, as Python files: the tests \
+refuse JSON and other data files.
 - Work only inside your worktree, your notes and your inbox. Don't look at other \
 folders, branches or repositories: this experiment is about what the swarm builds on its \
 own."""
@@ -42,9 +47,10 @@ LANES: dict[str, str] = {
         "Own `modules/arbiter.py`, the `choose(view, proposals)` that picks one proposal "
         "(without it, the runtime plays the highest priority). An arbiter can weigh several "
         "rules proposing the same move, account for the risk a move takes, and veto "
-        "blunders. Changes here affect every move, so keep them principled. Several agents "
-        "change this file: put new logic in a helper module (`modules/_name.py`) and keep "
-        "your edit to `arbiter.py` to a line or two, so it merges cleanly."
+        "blunders. Changes here affect every move, so keep them principled. Only arbiter-lane "
+        "agents edit this file. Put new logic in a helper module (`modules/_name.py`) and "
+        "keep your edit to `arbiter.py` to a line or two, so it stays readable and merges "
+        "cleanly."
     ),
     "endgames": (
         "Convert won endings and hold drawn ones: mate with K+Q or K+R against a bare "

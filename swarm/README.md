@@ -46,6 +46,13 @@ After every merge the judge runs a **hidden benchmark** the agents never see:
 5,000 Lichess puzzles and a fixed 400-game match against the line's first rulebook. That is
 the data behind the README's plots (`<home>/state/history.csv`).
 
+**Picking the team, and judging again.** `--agents N` takes the first N agents of the
+line's roster (`TEAM` in `swarm/lanes_*.py`); `--team arbiter,endgames-a` picks them by
+name instead. `--judge-only` judges what is queued and starts no agents.
+`--requeue 159,164` sends past verdicts from the ledger back to the judge under fresh
+ids. Together, with a lower `--elo1`, they re-test near misses that a quick SPRT gave up
+on, at no token cost.
+
 **When it stops.** At the first of: 8 hours (`--hours`), 25 rejections in a row
 (`--plateau`), 400 sessions in total (`--max-sessions`), or `swarm stop` / Ctrl-C.
 Only one swarm runs per home: a second `swarm run` refuses to start while the first is alive.

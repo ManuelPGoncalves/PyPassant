@@ -56,6 +56,9 @@ class Settings:
     line: str = "head-start"
     home: Path | None = None  # default_home(line)
     agents: int = 10
+    team: tuple[str, ...] = ()  # agents by name from the line's roster (instead of the first N)
+    judge_only: bool = False  # judge the queue, start no agents
+    requeue: tuple[int, ...] = ()  # past verdicts to judge again, under fresh ids
     model: str = "claude-haiku-5-5"
     effort: str = "xhigh"
     hours: float = 8.0
