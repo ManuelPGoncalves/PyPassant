@@ -2,19 +2,82 @@ name: ci
 
 on:
   push:
+    branches: [main, zero, head-start]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   test:
+    name: lint and tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e '.[dev]'
       - run: ruff check src tests bench
       - run: ruff format --check src tests bench
+      # Includes the rules of the experiment (tests/test_rules.py) and the validity
+      # checks (tests/test_validity.py): no blobs, same move every time, fast enough.
       - run: pytest -q
-      - name: Smoke match against the random mover
-        run: python bench/referee.py pypassant random --pairs 10 --concurrency 2
+
+  regression:
+    name: no regressions
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Choose what to compare with
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          base="$BEFORE"
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Nothing earlier to compare with (a new branch?): smoke test only."
+            echo "args=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          has_label() { printf '%s' "$LABELS" | grep -q "\"$1\""; }
+          args="--base $base --puzzles"
+          # A pull request that leaves the rulebook alone must not change how the engine
+          # plays, unless a maintainer says it should with the changes-play label.
+          if [ "$EVENT" = pull_request ] && ! has_label changes-play \
+            && git diff --quiet "$base" HEAD -- src/pypassant/modules src/pypassant/knowledge
+          then
+            args="$args --expect-same"
+          fi
+          # The sprt label plays the full test a new rule must pass (up to 3,000 pairs).
+          if has_label sprt; then args="$args --sprt"; fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+      - name: Smoke test, same moves, then a match and the puzzles against the base
+        env:
+          ARGS: ${{ steps.plan.outputs.args }}
+        run: python bench/regress.py $ARGS --summary "$GITHUB_STEP_SUMMARY"

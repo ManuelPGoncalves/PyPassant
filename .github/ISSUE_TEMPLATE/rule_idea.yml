@@ -1,0 +1,27 @@
+name: A rule that wins games
+description: You've found a rule the swarm missed, or have an idea for one.
+labels: ["rule idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! A hand-written rule is merged if it passes the
+        [rule checklist](https://github.com/ManuelPGoncalves/PyPassant/blob/main/CONTRIBUTING.md#the-rule-checklist).
+        An idea without a result is welcome too.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What does the rule look for, and what does it play? A position (FEN) where it matters helps.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Your result, if you have one
+      description: The last lines of `make sprt` against main.
+      render: text
+  - type: input
+    id: branch
+    attributes:
+      label: Your fork or branch, if it's public

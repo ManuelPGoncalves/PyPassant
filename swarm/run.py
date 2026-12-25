@@ -144,20 +144,30 @@ class Swarm:
         self.load_ledger()
         self.judge = Judge(self)
         roster = line_profile(s.line).TEAM
-        team = (
-            roster[: s.agents]
-            if s.agents <= len(roster)
-            else [
-                (f"{name}-{i}", lane)
-                for i in range(s.agents // len(roster) + 1)
-                for name, lane in roster
-            ][: s.agents]
-        )
+        if s.judge_only:
+            team = roster  # nobody starts, but every agent can still get its verdicts
+        elif s.team:
+            lanes = dict(roster)
+            unknown = [name for name in s.team if name not in lanes]
+            if unknown:
+                raise SystemExit(f"--team: not in the {s.line} roster: {', '.join(unknown)}")
+            team = [(name, lanes[name]) for name in s.team]
+        else:
+            team = (
+                roster[: s.agents]
+                if s.agents <= len(roster)
+                else [
+                    (f"{name}-{i}", lane)
+                    for i in range(s.agents // len(roster) + 1)
+                    for name, lane in roster
+                ][: s.agents]
+            )
         for name, lane in team:
             agent = AgentWorker(self, name, lane)
             agent.setup()
             self.agents.append(agent)
         self.resume()
+        self.requeue(s.requeue)
         if not (self.state / "history.csv").exists():
             start = "empty rulebook" if s.zero else "seed rulebook"
             log.info("benchmarking the %s (generation 0)", start)
@@ -202,6 +212,20 @@ class Swarm:
             self.next_id = max(self.next_id, sub.id + 1)
             self.judge.queue.put(sub)
             log.info("re-queued #%s by %s: %s", sub.id, sub.agent, sub.summary[:80])
+
+    def requeue(self, ids: tuple[int, ...]) -> None:
+        """Judge past verdicts again (say, with a more patient SPRT), under fresh ids."""
+        by_id = {entry["id"]: entry for entry in self.ledger}
+        by_name = {agent.agent: agent for agent in self.agents}
+        for old in ids:
+            entry = by_id.get(old)
+            if entry is None:
+                raise SystemExit(f"--requeue {old}: no verdict with that id in the ledger")
+            agent = by_name.get(entry["agent"])
+            if agent is None:
+                raise SystemExit(f"--requeue {old}: {entry['agent']} is not in this run's team")
+            summary = f"{entry['summary']} (judged again: #{old})"
+            self.submit(agent, summary, entry["commit"], base="")
 
     @property
     def pending_dir(self) -> Path:
@@ -484,12 +508,21 @@ class Swarm:
     def run(self) -> None:
         self.setup()
         self.judge.start()
-        for agent in self.agents:
+        for agent in [] if self.settings.judge_only else self.agents:
             agent.start()
             time.sleep(3)  # stagger the first sessions
+        s = self.settings
+        if s.judge_only:
+            log.info(
+                "judging the queue only (%s submissions), no agents; SPRT [%s, %s], up to %s pairs",
+                self.judge.queue.qsize(),
+                s.elo0,
+                s.elo1,
+                s.sprt_pairs,
+            )
         log.info(
             "swarm running: %s agents (%s, effort %s), %s h budget, plateau %s, billed to %s",
-            len(self.agents),
+            0 if s.judge_only else len(self.agents),
             self.settings.model,
             self.settings.effort,
             self.settings.hours,
@@ -508,8 +541,13 @@ class Swarm:
                 all(not a.is_alive() for a in self.agents)
                 and self.judge.queue.empty()
                 and self.judge.current is None
+                and self.judge.stage == "idle"  # not still benchmarking a merge
             ):
-                self.stop("all agents finished (session budget used)")
+                self.stop(
+                    "the queue is judged"
+                    if self.settings.judge_only
+                    else "all agents finished (session budget used)"
+                )
             self.stop_event.wait(5)
         for agent in self.agents:
             agent.kill()
@@ -588,6 +626,21 @@ def main(argv: list[str] | None = None) -> None:
     defaults = Settings()
     run = sub.add_parser("run", help="start (or resume) the swarm")
     run.add_argument("--agents", type=int, default=defaults.agents)
+    run.add_argument(
+        "--team",
+        type=lambda v: tuple(n.strip() for n in v.split(",") if n.strip()),
+        default=(),
+        help="agents by name from the line's roster, e.g. arbiter,endgames-a (instead of --agents)",
+    )
+    run.add_argument(
+        "--judge-only", action="store_true", help="judge the queued submissions, start no agents"
+    )
+    run.add_argument(
+        "--requeue",
+        type=lambda v: tuple(int(n) for n in v.split(",") if n.strip()),
+        default=(),
+        help="judge these past verdicts again (ledger ids), e.g. with a more patient --elo1",
+    )
     run.add_argument("--model", default=defaults.model)
     run.add_argument("--effort", default=defaults.effort)
     run.add_argument("--hours", type=float, default=defaults.hours)
@@ -666,6 +719,9 @@ def main(argv: list[str] | None = None) -> None:
         line=args.line,
         home=args.home,
         agents=args.agents,
+        team=args.team,
+        judge_only=args.judge_only,
+        requeue=args.requeue,
         model=args.model,
         effort=args.effort,
         hours=args.hours,
