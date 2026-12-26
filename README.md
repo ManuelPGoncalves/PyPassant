@@ -103,7 +103,7 @@ against bots, not people; a Lichess bot account, for a rating against real playe
 | | |
 | --- | --- |
 | Swarm time | 7½ hours: six one-hour runs, then an hour and a half of Opus agents |
-| Agents | 13: ten Claude Haiku 5.5 agents for three hours, five or six Claude Sonnet 5.5 agents for three, then four Claude Opus 5.5 agents |
+| Agents | 13, each with its own lane and its own notes. Claude Haiku 5.5 ran ten of them for three hours, Claude Sonnet 5.5 nine (five or six at a time) for the next three, and Claude Opus 5.5 four for the last hour and a half. A model that took over an agent read the notes the previous one left. |
 | Agent sessions | 265 (175 Haiku, 68 Sonnet, 22 Opus) |
 | Changes submitted and judged | 184 |
 | Changes merged | 31, about one in six |
