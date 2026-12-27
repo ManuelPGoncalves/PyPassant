@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="https://github.com/ManuelPGoncalves/PyPassant/releases/latest"><img alt="Latest release: generation 31, about 1200 Elo" src="https://img.shields.io/badge/latest-generation%2031%20%C2%B7%20about%201200%20Elo-f47230"></a>
+  <a href="https://lichess.org/@/PyPassant"><img alt="Play it on Lichess" src="https://img.shields.io/badge/Lichess-play%20it-257de0"></a>
   <a href="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ManuelPGoncalves/PyPassant/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-257de0">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-257de0">
@@ -95,8 +96,15 @@ win, but not every game: it scores 32% against Maia 1900 and 9% against Stockfis
 Stockfish's own scale it rates about 1320.
 
 On 5,000 Lichess puzzles it finds the right first move 55% of the time (a random mover:
-6%), and 46% of the time in the mate-in-two puzzles. These are estimates from fast games
-against bots, not people; a Lichess bot account, for a rating against real players, is next.
+6%), and 46% of the time in the mate-in-two puzzles. These estimates come from fast games
+against bots, not people.
+
+**On Lichess** it plays as [PyPassant](https://lichess.org/@/PyPassant). After about 190
+rated games in its first two days, in December 2026, it was rated about **1220 in blitz**
+and **1440 in rapid**. Nearly all of its opponents were other bots, so these aren't ratings
+against people yet. They also depend on who's in each pool: PyPassant plays exactly the same
+moves at any speed, so the gap between blitz and rapid comes from the opponents, not from
+the engine.
 
 ## By the numbers
 
@@ -177,6 +185,11 @@ In the terminal, type moves as `e4`, `Nf3`, `O-O` or `e2e4`. `why`, `hint`, `und
 As a UCI engine, add `pypassant` to [Cute Chess](https://cutechess.com/),
 [En Croissant](https://encroissant.org/) or Arena. Its engine output names the rule behind
 each move.
+
+**On Lichess:** challenge [PyPassant on Lichess](https://lichess.org/@/PyPassant). Open its
+profile and press **Challenge to a game**. It plays standard chess from bullet to 30
+minutes a side, casual or rated, and always keeps a game free for people, even while it's
+playing a bot. It runs on a small server, so it's online most of the time.
 
 ## Run your own swarm
 
@@ -288,7 +301,8 @@ records (every merge, every rejection, and when each run started and stopped) ar
 
 - **Play in the browser, no install:** the engine is pure Python, so it can run in a web
   page.
-- **A Lichess bot** you can challenge, for a rating against real players.
+- **A rating against people.** The [Lichess bot](https://lichess.org/@/PyPassant) has
+  mostly played other bots so far. Challenge it!
 - **A fair model comparison:** Haiku, Sonnet and Opus with the same budget, each from an
   empty rulebook.
 
