@@ -99,12 +99,12 @@ On 5,000 Lichess puzzles it finds the right first move 55% of the time (a random
 6%), and 46% of the time in the mate-in-two puzzles. These estimates come from fast games
 against bots, not people.
 
-**On Lichess** it plays as [PyPassant](https://lichess.org/@/PyPassant). After about 190
-rated games in its first two days, in December 2026, it was rated about **1220 in blitz**
-and **1440 in rapid**. Nearly all of its opponents were other bots, so these aren't ratings
-against people yet. They also depend on who's in each pool: PyPassant plays exactly the same
-moves at any speed, so the gap between blitz and rapid comes from the opponents, not from
-the engine.
+**On Lichess** it plays as [PyPassant](https://lichess.org/@/PyPassant). After about 700
+rated games in its first week, it was rated about **1250 in blitz** and
+**1410 in rapid**, and its blitz rating stayed between 1190 and 1315 all week. Nearly all of
+its opponents were other bots, so these aren't ratings against people yet. They also depend
+on who's in each pool: PyPassant plays exactly the same moves at any speed, so the gap
+between blitz and rapid comes from the opponents, not from the engine.
 
 ## By the numbers
 
